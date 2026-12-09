@@ -219,6 +219,7 @@ export class KaratekaCrowd {
     this.displayTeam = new Float32Array(this.count);
     this.pressure = new Float32Array(this.count);
     this.convertCooldown = new Float32Array(this.count);
+    this.heroTimer = new Float32Array(this.count);
     this.lookArray = new Float32Array(this.count * 2);
     this.animArray = new Float32Array(this.count * 4);
 
@@ -394,6 +395,7 @@ export class KaratekaCrowd {
     this.wheelCabin.fill(-1);
     this.pressure.fill(0);
     this.convertCooldown.fill(0);
+    this.heroTimer.fill(0);
     this.wheel?.group.updateMatrixWorld(true);
 
     // 1. Place 26 karatekas (13 Aka Red + 13 Ao Blue) as reinforcements riding the Wheel of Venice!
@@ -643,6 +645,35 @@ export class KaratekaCrowd {
     this.hopVel[idx] = 0.25;
     this.velX[idx] = 0;
     this.velZ[idx] = 0;
+
+    // Player-deployed Reinforcement / Champion buff:
+    // immune to enemy conversion for 5.5s, counts as 2.5 fighters, rescues allies & knocks enemies back!
+    this.heroTimer[idx] = 5.5;
+    this.convertCooldown[idx] = 5.5;
+    this.pressure[idx] = 0;
+
+    const myTeam = this.teamArray[idx];
+    for (let j = 0; j < this.count; j++) {
+      if (j === idx || this.wheelCabin[j] >= 0) continue;
+      if (Math.abs(this.posY[j] - landingY) > 0.72) continue;
+      const dx = this.posX[j] - x;
+      const dz = this.posZ[j] - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 1.75 && dist > 0.001) {
+        if (this.teamArray[j] !== myTeam) {
+          const push = (1 - dist / 1.75) * 3.1;
+          this.velX[j] += (dx / dist) * push;
+          this.velZ[j] += (dz / dist) * push;
+          if (this.hopY[j] === 0) {
+            this.hopVel[j] = 1.5 + (1 - dist / 1.75) * 0.9;
+          }
+        } else {
+          // Instant relief for nearby allies you just reinforced!
+          this.pressure[j] = 0;
+          this.convertCooldown[j] = Math.max(this.convertCooldown[j], 1.5);
+        }
+      }
+    }
 
     // Assign them to the exact tower or zone where they landed
     let assignedTower = false;
@@ -1217,7 +1248,12 @@ export class KaratekaCrowd {
     for (let i = 0; i < this.count; i++) {
       d.position.set(this.posX[i], this.posY[i], this.posZ[i]);
       d.rotation.set(0, this.heading[i], 0);
-      const s = i === this.grabbedIndex ? this.scale[i] * 1.18 : this.scale[i];
+      const heroBoost =
+        this.heroTimer[i] > 0 ? 1 + Math.min(this.heroTimer[i] / 1.5, 1) * 0.22 : 1;
+      const s =
+        i === this.grabbedIndex
+          ? this.scale[i] * 1.2
+          : this.scale[i] * heroBoost;
       d.scale.setScalar(s);
       d.updateMatrix();
       this.mesh.setMatrixAt(i, d.matrix);
