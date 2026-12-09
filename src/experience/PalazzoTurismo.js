@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import {
+  createCorrugatedVaultTexture,
+  createPalazzoFacadeTexture,
+  createPalazzoSignTexture,
+} from './TextureFactory.js';
 
 /**
  * Faithful stylized architectural model of the real Palazzo del Turismo (PalaInvent)
  * in Piazza Brescia, Lido di Jesolo (inspired directly by the aerial photo):
- * - Warm peach-terracotta plaster walls & diagonal stepped side buttress wings
- * - Parallel silver-gray barrel-vaulted metal roof bays flanking a dark flat central hall
+ * - Warm peach-terracotta paneled plaster walls with recessed window grids
+ * - Parallel corrugated silver-gray barrel-vaulted metal roof bays flanking a dark flat central hall
  * - Four corner stair/ventilation towers with dark corner glazing & white steel crowns
- * - Front dark-slate foyer deck + iconic grand white travertine entrance staircase
+ * - Front dark-slate foyer deck + "PALAZZO DEL TURISMO" sign + grand travertine entrance staircase
  * - Front-right elevated terrace with its signature concentric geometric square mosaic
  */
 export class PalazzoTurismo {
@@ -16,25 +21,31 @@ export class PalazzoTurismo {
 
     this.disposables = [];
 
+    const facadeTex = this.track(createPalazzoFacadeTexture());
+    const vaultTex = this.track(createCorrugatedVaultTexture());
+    this.signTex = this.track(createPalazzoSignTexture());
+
     this.terracottaMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xdfbda3,
-        roughness: 0.92,
+        map: facadeTex,
+        color: 0xf7eee6,
+        roughness: 0.9,
         metalness: 0.0,
       }),
     );
     this.terracottaLightMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xead0ba,
+        color: 0xebd1bc,
         roughness: 0.92,
         metalness: 0.0,
       }),
     );
     this.roofVaultMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xc9cdd1,
-        roughness: 0.78,
-        metalness: 0.1,
+        map: vaultTex,
+        color: 0xe6eaee,
+        roughness: 0.62,
+        metalness: 0.16,
       }),
     );
     this.darkRoofMat = this.track(
@@ -247,13 +258,28 @@ export class PalazzoTurismo {
     foyerRoof.receiveShadow = true;
     this.group.add(foyerRoof);
 
-    // Bright glass entrance portal with crisp turquoise-white header band (exact detail from photo!)
+    // Bright glass entrance portal + "PALAZZO DEL TURISMO" sign header (matching reference!)
     const entranceGlass = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(1.45, 0.72, 0.08)),
       this.entranceGlowMat,
     );
     entranceGlass.position.set(-1.75, 0.62, 2.98);
     this.group.add(entranceGlass);
+
+    const signMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: this.signTex,
+        roughness: 0.7,
+        metalness: 0.0,
+      }),
+    );
+    const signBoard = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(1.52, 0.28, 0.06)),
+      signMat,
+    );
+    signBoard.position.set(-1.75, 1.08, 3.02);
+    signBoard.castShadow = true;
+    this.group.add(signBoard);
 
     // Row of small square foyer facade windows
     const winGeo = this.track(new THREE.BoxGeometry(0.26, 0.34, 0.06));

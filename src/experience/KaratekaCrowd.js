@@ -16,7 +16,7 @@ const TOWERS = [
   { x: PX + 2.55, z: PZ - 2.35, half: 0.49, y: 2.57 },
 ];
 
-// Distributed combat territories spanning EVERY level: roofs, towers, terrace, stairs, lawns & plaza!
+// Distributed combat territories spanning visible levels (NEVER behind the Ferris wheel!)
 const ZONES = [
   // Rooftop & elevated territories on Palazzo del Turismo
   { name: 'roof-center', minX: PX - 1.4, maxX: PX + 1.4, minZ: PZ - 1.9, maxZ: PZ + 0.75 },
@@ -24,15 +24,24 @@ const ZONES = [
   { name: 'roof-right', minX: PX + 1.45, maxX: PX + 3.3, minZ: PZ - 2.5, maxZ: PZ + 1.0 },
   { name: 'foyer-roof', minX: PX - 3.1, maxX: PX + 0.7, minZ: PZ + 1.4, maxZ: PZ + 2.85 },
   { name: 'terrace', minX: PX + 0.95, maxX: PX + 3.35, minZ: PZ + 1.15, maxZ: PZ + 3.05 },
-  // Ground-level Piazza Brescia territories (wide, airy spread)
-  { name: 'wheel-plaza', minX: -7.8, maxX: -2.8, minZ: 0.5, maxZ: 5.5 },
-  { name: 'front-stairs-lawn', minX: -2.5, maxX: 3.4, minZ: 1.5, maxZ: 5.7 },
-  { name: 'front-right-apron', minX: 3.5, maxX: 8.1, minZ: 1.8, maxZ: 5.7 },
-  { name: 'east-lawn', minX: 5.9, maxX: 8.2, minZ: -3.5, maxZ: 1.6 },
-  { name: 'west-promenade', minX: -7.8, maxX: -3.2, minZ: -5.4, maxZ: -3.4 },
+  // Ground-level Piazza Brescia territories (wide, airy spread in front & east)
+  { name: 'wheel-forecourt', minX: -5.4, maxX: -2.4, minZ: 1.0, maxZ: 5.5 },
+  { name: 'front-stairs-lawn', minX: -2.3, maxX: 3.4, minZ: 1.5, maxZ: 5.6 },
+  { name: 'front-right-apron', minX: 3.5, maxX: 8.1, minZ: 1.8, maxZ: 5.6 },
+  { name: 'east-lawn', minX: 5.9, maxX: 8.2, minZ: -3.2, maxZ: 1.6 },
 ];
 
 export const GRAB_LIFT_Y = 0.56;
+
+/**
+ * Keeps karatekas out from behind/under the Ferris wheel (where they are obscured)
+ * and out of the low west pavilion footprint.
+ */
+function isBlockedGround(x, z) {
+  if (x < -2.75 && z < 0.55) return true;
+  if (x < -5.85 && z > 2.05 && z < 5.35) return true;
+  return false;
+}
 
 /**
  * Analytical multi-level surface height of the Piazza Brescia maquette at world (x, z).
@@ -851,8 +860,19 @@ export class KaratekaCrowd {
     if (this.grabbedIndex < 0) return { x: 0, y: 0, z: 0, onWheel: false };
 
     this.grabHoverCabin = -1;
-    const clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.35, BOUNDS.maxX - 0.35);
-    const clampedZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.35, BOUNDS.maxZ - 0.35);
+    let clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.35, BOUNDS.maxX - 0.35);
+    let clampedZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.35, BOUNDS.maxZ - 0.35);
+    // Keep dropped karatekas cleanly in front of the Ferris wheel and outside the west pavilion!
+    if (clampedX < -2.75 && clampedZ < 0.55) {
+      if (-2.75 - clampedX < 0.55 - clampedZ) {
+        clampedX = -2.75;
+      } else {
+        clampedZ = 0.55;
+      }
+    }
+    if (clampedX < -5.85 && clampedZ > 2.05 && clampedZ < 5.35) {
+      clampedX = -5.85;
+    }
     const surfaceY = getSurfaceHeight(clampedX, clampedZ);
 
     this.grabTargetX = clampedX;
@@ -1839,7 +1859,10 @@ export class KaratekaCrowd {
             this.hopVel[i] = 2.0;
           }
           y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-10 * delta));
-        } else if (Math.abs(dy) <= 0.42 || this.hopY[i] > 0.15) {
+        } else if (
+          !isBlockedGround(nextX, nextZ) &&
+          (Math.abs(dy) <= 0.42 || this.hopY[i] > 0.15)
+        ) {
           x = nextX;
           z = nextZ;
           y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));

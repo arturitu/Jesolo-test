@@ -1,12 +1,12 @@
 import * as THREE from 'three';
+import { createStripedAwningTexture } from './TextureFactory.js';
 
 /**
  * Faithful stylized model of "The Wheel of Venice" (La Ruota Panoramica) in Piazza Brescia:
  * - Positioned on the left flank of Palazzo del Turismo
  * - Crisp white A-frame steel legs & twin lattice wheel rims
  * - Signature CRIMSON RED panoramic gondolas & RED central hub medallion
- * - Warm golden-amber boarding deck platform at the base
- * - 48 animated rim LEDs for Sunset/Night & tap-to-spin boost
+ * - Warm golden-amber boarding deck platform with red-and-cream striped ticket awning
  */
 export class FerrisWheel {
   constructor() {
@@ -44,7 +44,7 @@ export class FerrisWheel {
     );
     this.amberDeckMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xe39e38,
+        color: 0xe3a652,
         roughness: 0.88,
         metalness: 0.02,
       }),
@@ -104,6 +104,35 @@ export class FerrisWheel {
     amberRamp.receiveShadow = true;
     amberRamp.castShadow = true;
     this.group.add(amberRamp);
+
+    // Cute red-and-cream striped ticket awning right on the boarding deck (matching reference!)
+    const awningTex = this.track(createStripedAwningTexture());
+    const awningMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: awningTex,
+        roughness: 0.85,
+        metalness: 0.0,
+      }),
+    );
+    const awningGeo = this.track(
+      new THREE.CylinderGeometry(0.42, 0.42, 1.38, 12, 1, false, 0, Math.PI),
+    );
+    awningGeo.rotateZ(Math.PI * 0.5);
+    awningGeo.scale(1, 0.65, 1.15);
+    const awning = new THREE.Mesh(awningGeo, awningMat);
+    awning.position.set(0, 0.72, 1.02);
+    awning.castShadow = true;
+    awning.receiveShadow = true;
+    this.group.add(awning);
+
+    const postGeo = this.track(new THREE.CylinderGeometry(0.025, 0.025, 0.48, 6));
+    for (const px of [-0.62, 0.62]) {
+      for (const pz of [0.68, 1.34]) {
+        const post = new THREE.Mesh(postGeo, this.steelMat);
+        post.position.set(px, 0.52, pz);
+        this.group.add(post);
+      }
+    }
 
     // Four crisp white A-frame steel legs
     const legOffsets = [
