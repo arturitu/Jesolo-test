@@ -398,16 +398,12 @@ export class KaratekaCrowd {
     this.pressure.fill(0);
     this.convertCooldown.fill(0);
     this.heroTimer.fill(0);
-    this.wheel?.group.updateMatrixWorld(true);
 
-    // 1. Place 16 karatekas (8 Aka Red + 8 Ao Blue) spaced nicely around the Wheel of Venice as reinforcements!
-    const wheelRiders = this.wheel ? Math.min(16, this.wheel.cabinCount) : 0;
-
-    // 2. Place 8 karatekas (four clean 1v1 king-of-the-hill duels!) on top of the 4 Palazzo corner towers!
+    // 1. Place 8 karatekas (four clean 1v1 king-of-the-hill duels!) on top of the 4 Palazzo corner towers!
     const towerFighters = 8;
 
-    // Pre-generate clean, well-spaced 1v1 duel centers across every zone so the match starts orderly!
-    const remainingPairs = Math.floor((this.count - wheelRiders - towerFighters) / 2);
+    // 2. Pre-generate clean, well-spaced 1v1 duel centers across every zone (plaza, lawns, terrace & roofs)
+    const remainingPairs = Math.floor((this.count - towerFighters) / 2);
     const pairCenters = [];
     for (let p = 0; p < remainingPairs; p++) {
       const zoneIndex = p % ZONES.length;
@@ -447,21 +443,8 @@ export class KaratekaCrowd {
       this.actionState[i] = 0;
       this.strikeCooldown[i] = 0.6 + Math.random() * 1.4;
 
-      if (i < wheelRiders) {
-        const cabinIdx = Math.floor((i * this.wheel.cabinCount) / wheelRiders);
-        this.wheelCabin[i] = cabinIdx;
-        this.zoneIdx[i] = -1;
-        this.wheel.getCabinPerchWorldPosition(cabinIdx, this._cabinPos);
-        this.posX[i] = this._cabinPos.x;
-        this.posY[i] = this._cabinPos.y;
-        this.posZ[i] = this._cabinPos.z;
-        this.heading[i] = team === 0 ? 0.4 : -2.6;
-        this.actionState[i] = 1.0;
-        continue;
-      }
-
-      if (i < wheelRiders + towerFighters) {
-        const towerIdx = Math.floor((i - wheelRiders) / 2);
+      if (i < towerFighters) {
+        const towerIdx = Math.floor(i / 2);
         const tower = TOWERS[towerIdx];
         const side = team === 0 ? -0.26 : 0.26;
         this.posX[i] = tower.x + side;
@@ -472,7 +455,7 @@ export class KaratekaCrowd {
         continue;
       }
 
-      const pairIdx = Math.floor((i - wheelRiders - towerFighters) / 2);
+      const pairIdx = Math.floor((i - towerFighters) / 2);
       const pair = pairCenters[pairIdx % pairCenters.length];
       this.zoneIdx[i] = pair.zoneIndex;
 
@@ -584,38 +567,10 @@ export class KaratekaCrowd {
 
   /**
    * Moves the grabbed karateka so it hovers cleanly right above the EXACT (x, z)
-   * landing spot under the user's finger (or snaps onto a passing Ferris wheel gondola).
+   * landing spot under the user's finger on any walkable surface.
    */
-  dragGrabbedKarateka(worldX, worldZ, ray = null) {
+  dragGrabbedKarateka(worldX, worldZ) {
     if (this.grabbedIndex < 0) return { x: 0, y: 0, z: 0, onWheel: false };
-
-    // Check if the user's fingertip ray is pointing directly at a moving Ferris wheel gondola!
-    if (this.wheel && ray) {
-      let bestCabin = -1;
-      let bestRayDist = 0.72;
-      for (let c = 0; c < this.wheel.cabinCount; c++) {
-        this.wheel.getCabinPerchWorldPosition(c, this._cabinPos);
-        ray.closestPointToPoint(this._cabinPos, this._rayPoint);
-        const d = this._rayPoint.distanceTo(this._cabinPos);
-        if (d < bestRayDist) {
-          bestRayDist = d;
-          bestCabin = c;
-        }
-      }
-      if (bestCabin !== -1) {
-        this.wheel.getCabinPerchWorldPosition(bestCabin, this._cabinPos);
-        this.grabHoverCabin = bestCabin;
-        this.grabTargetX = this._cabinPos.x;
-        this.grabTargetZ = this._cabinPos.z;
-        this.grabTargetY = this._cabinPos.y + 0.35;
-        return {
-          x: this._cabinPos.x,
-          y: this._cabinPos.y,
-          z: this._cabinPos.z,
-          onWheel: true,
-        };
-      }
-    }
 
     this.grabHoverCabin = -1;
     const clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.35, BOUNDS.maxX - 0.35);
@@ -637,27 +592,8 @@ export class KaratekaCrowd {
   releaseGrabbedKarateka() {
     if (this.grabbedIndex < 0) return null;
     const idx = this.grabbedIndex;
-    const hoverCabin = this.grabHoverCabin;
     this.grabbedIndex = -1;
     this.grabHoverCabin = -1;
-
-    // Snap directly onto the hovered Ferris wheel gondola!
-    if (hoverCabin >= 0 && this.wheel) {
-      this.wheel.getCabinPerchWorldPosition(hoverCabin, this._cabinPos);
-      this.wheelCabin[idx] = hoverCabin;
-      this.zoneIdx[idx] = -1;
-      this.posX[idx] = this._cabinPos.x;
-      this.posY[idx] = this._cabinPos.y;
-      this.posZ[idx] = this._cabinPos.z;
-      this.hopY[idx] = 0;
-      this.hopVel[idx] = 0;
-      return {
-        x: this._cabinPos.x,
-        y: this._cabinPos.y,
-        z: this._cabinPos.z,
-        isAo: this.teamArray[idx] > 0.5,
-      };
-    }
 
     // Land at the EXACT (grabTargetX, grabTargetZ) under the user's finger!
     const x = this.grabTargetX;
