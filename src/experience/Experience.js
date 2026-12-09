@@ -4,10 +4,10 @@ import { JesoloDiorama } from './JesoloDiorama.js';
 import { KaratekaCrowd } from './KaratekaCrowd.js';
 import { Atmosphere } from './Atmosphere.js';
 
-// Fixed iconic aerial 3/4 direction matching the real Piazza Brescia maquette reference
-const FIXED_VIEW_DIR = new THREE.Vector3(-0.22, 0.5, 0.84).normalize();
-const BASE_TARGET = new THREE.Vector3(0.15, 0.85, 0.35);
-const INTRO_TARGET = new THREE.Vector3(-0.1, 0.38, 4.15);
+// Front-right 3/4 architectural perspective matching 1796859047627.jpg (showcasing the East +X facade & far-left Wheel!)
+const FIXED_VIEW_DIR = new THREE.Vector3(0.46, 0.36, 0.81).normalize();
+const BASE_TARGET = new THREE.Vector3(-0.35, 1.05, 0.15);
+const INTRO_TARGET = new THREE.Vector3(0.2, 0.38, 4.25);
 
 // Ground-plane pan basis aligned with screen left/right & up/down
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -15,7 +15,7 @@ const CAM_RIGHT = new THREE.Vector3().crossVectors(WORLD_UP, FIXED_VIEW_DIR).nor
 const CAM_FORWARD = new THREE.Vector3(-FIXED_VIEW_DIR.x, 0, -FIXED_VIEW_DIR.z).normalize();
 
 // Full pan limits so macro zoom can reach every playable corner
-const PAN_BOUNDS = { minX: -8.2, maxX: 8.8, minZ: -4.6, maxZ: 6.2 };
+const PAN_BOUNDS = { minX: -8.5, maxX: 9.2, minZ: -4.8, maxZ: 6.4 };
 const GRAB_MACRO_ZOOM = 16.5;
 
 export class Experience {
@@ -193,7 +193,7 @@ export class Experience {
       this.groundPlane,
       this.hitPoint,
     );
-    if (planeHit && Math.abs(planeHit.x) <= 11.4 && Math.abs(planeHit.z) <= 8.6) {
+    if (planeHit && Math.abs(planeHit.x) <= 14.0 && Math.abs(planeHit.z) <= 11.0) {
       return planeHit;
     }
     return null;
