@@ -156,13 +156,13 @@ export function createKaratekaGeometry() {
     },
   );
 
-  // --- PERFECT SMOOTH MATTE SPHERE HEAD (partId 1.5 = Aka Red / Ao Blue + 4x4 face sprite sheet!) ---
+  // --- BIGGER CHIBI FUNKO-STYLE SPHERE HEAD (partId 1.5 = Aka/Ao + 4x4 face sprite sheet!) ---
   addPart(
-    new THREE.SphereGeometry(0.114, 24, 18),
+    new THREE.SphereGeometry(0.162, 26, 20),
     TEAM_TINT,
     1.5,
     [0, 0.12, 0],
-    (g) => g.translate(0, 0.365, 0),
+    (g) => g.translate(0, 0.405, 0),
   );
 
   // --- CHUBBY CHIBI ARMS + SMOOTH ROUND WKF MITTS (shoulder pivots y = 0.225) ---

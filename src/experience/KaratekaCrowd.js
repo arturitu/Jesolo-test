@@ -294,6 +294,13 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
   }
   transformed = p + aPivot;
 
+  // Independent head turn toward the camera (aLook.w in radians) so expressions stay super visible!
+  if (aPartId > 1.25 && aPartId < 1.75 && abs(aLook.w) > 0.001) {
+    vec3 hp = transformed - vec3(0.0, 0.405, 0.0);
+    hp.xz = rot2(hp.xz, -aLook.w);
+    transformed = hp + vec3(0.0, 0.405, 0.0);
+  }
+
   if (isUpperBody && (abs(torsoLean) > 0.001 || abs(torsoTwist) > 0.001 || abs(torsoRoll) > 0.001)) {
     vec3 tp = transformed - vec3(0.0, 0.12, 0.0);
     if (abs(torsoLean) > 0.001)  tp.yz = rot2(tp.yz, torsoLean);
@@ -302,12 +309,12 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
     transformed = tp + vec3(0.0, 0.12, 0.0);
   }
 
-  // Calm held pendulum inertia pivoted at the sphere head (y = 0.365) when pose == 3 (grabbed)
+  // Calm held pendulum inertia pivoted at the bigger sphere head (y = 0.405) when pose == 3 (grabbed)
   if (pose > 2.5 && pose < 3.5) {
-    vec3 gp = transformed - vec3(0.0, 0.365, 0.0);
+    vec3 gp = transformed - vec3(0.0, 0.405, 0.0);
     gp.yz = rot2(gp.yz, anim.x);
     gp.xy = rot2(gp.xy, anim.y);
-    transformed = gp + vec3(0.0, 0.365, 0.0);
+    transformed = gp + vec3(0.0, 0.405, 0.0);
   }
 
   if (abs(waddle) > 0.001) {
@@ -329,11 +336,12 @@ export class KaratekaCrowd {
     this.convertCooldown = new Float32Array(this.count);
     this.heroTimer = new Float32Array(this.count);
     this.faceIndex = new Uint8Array(this.count);
-    // Dynamic aLook (vec3): x = displayTeam [0=Aka, 1=Ao], y = pressure [0..1], z = faceIdx [0..15]
-    this.lookArray = new Float32Array(this.count * 3);
+    this.headYaw = new Float32Array(this.count);
+    // Dynamic aLook (vec4): x = displayTeam, y = pressure, z = faceIdx [0..15], w = headYaw (rad)
+    this.lookArray = new Float32Array(this.count * 4);
     this.animArray = new Float32Array(this.count * 4);
 
-    this.lookAttr = new THREE.InstancedBufferAttribute(this.lookArray, 3);
+    this.lookAttr = new THREE.InstancedBufferAttribute(this.lookArray, 4);
     this.lookAttr.setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('aLook', this.lookAttr);
 
@@ -373,7 +381,7 @@ export class KaratekaCrowd {
           uniform float uTime;
           attribute float aPartId;
           attribute vec3 aPivot;
-          attribute vec3 aLook;
+          attribute vec4 aLook;
           attribute vec4 aAnim;
           varying float vPartId;
           varying vec3 vHeadLocal;
@@ -386,7 +394,7 @@ export class KaratekaCrowd {
           /* glsl */ `
           #include <color_vertex>
           vPartId = aPartId;
-          vHeadLocal = (position - vec3(0.0, 0.365, 0.0)) / 0.114;
+          vHeadLocal = (position - vec3(0.0, 0.405, 0.0)) / 0.162;
           vFaceIdx = aLook.z;
 
           // Tint sphere head (1.5), obi belt (1.0) and WKF mitts (4.5, 5.5) with Aka Red or Ao Blue
@@ -431,11 +439,11 @@ export class KaratekaCrowd {
           '#include <color_fragment>',
           /* glsl */ `
           #include <color_fragment>
-          // Project the selected 4x4 expression cleanly onto the front hemisphere of the head
+          // Project the selected 4x4 expression cleanly onto the front hemisphere of the big head
           if (vPartId > 1.25 && vPartId < 1.75 && vHeadLocal.z > 0.02) {
             vec3 hn = normalize(vHeadLocal);
-            float u = (atan(hn.x, hn.z) / 1.48) * 0.5 + 0.5;
-            float v = (asin(clamp(hn.y, -1.0, 1.0)) / 1.48) * 0.5 + 0.5;
+            float u = (atan(hn.x, hn.z) / 1.42) * 0.5 + 0.5;
+            float v = (asin(clamp(hn.y, -1.0, 1.0)) / 1.42) * 0.5 + 0.5;
             if (u > 0.02 && u < 0.98 && v > 0.02 && v < 0.98) {
               float fi = clamp(floor(vFaceIdx + 0.5), 0.0, 15.0);
               float col = mod(fi, 4.0);
@@ -460,6 +468,7 @@ export class KaratekaCrowd {
           #include <common>
           attribute float aPartId;
           attribute vec3 aPivot;
+          attribute vec4 aLook;
           attribute vec4 aAnim;
           ${SHADER_HELPERS}
           `,
@@ -584,6 +593,7 @@ export class KaratekaCrowd {
     this.tauntTimer.fill(0);
     this.dashTimer.fill(0);
     this.stamina.fill(1.0);
+    this.headYaw.fill(0);
 
     // 0. Center-stage intro standoff: index 0 (Red) vs index 1 (Blue) at (0, 0, 3.2)!
     const introFighters = 2;
@@ -623,9 +633,10 @@ export class KaratekaCrowd {
       this.teamArray[i] = team;
       this.displayTeam[i] = team;
       this.faceIndex[i] = i < 2 ? 1 : 0; // Intro duelists start focused (#2)!
-      this.lookArray[i * 3] = team;
-      this.lookArray[i * 3 + 1] = 0;
-      this.lookArray[i * 3 + 2] = this.faceIndex[i];
+      this.lookArray[i * 4] = team;
+      this.lookArray[i * 4 + 1] = 0;
+      this.lookArray[i * 4 + 2] = this.faceIndex[i];
+      this.lookArray[i * 4 + 3] = 0;
       this.idleMood[i] = i % 3; // 0 = neutral, 1 = zen meditation, 2 = proud arms-crossed
       this.phase[i] = Math.random() * Math.PI * 2;
       this.baseSpeed[i] = 1.15 + Math.random() * 0.35;
@@ -638,11 +649,13 @@ export class KaratekaCrowd {
       this.strikeCooldown[i] = 0.6 + Math.random() * 1.4;
 
       if (i < introFighters) {
-        // Star Red vs Blue standoff right in the center of Piazza Brescia!
-        this.posX[i] = team === 0 ? -0.56 : 0.56;
+        // Star Red vs Blue standoff: 3/4 bodies facing each other, big heads turned toward the viewer!
+        this.posX[i] = team === 0 ? -0.58 : 0.58;
         this.posZ[i] = 3.2;
         this.posY[i] = getSurfaceHeight(this.posX[i], this.posZ[i]);
-        this.heading[i] = team === 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        this.heading[i] = team === 0 ? 0.92 : -1.45;
+        this.headYaw[i] = angleDiff(this.heading[i], -0.27);
+        this.lookArray[i * 4 + 3] = this.headYaw[i];
         this.scale[i] = 1.24;
         this.zoneIdx[i] = 6;
         this.velX[i] = 0;
@@ -1022,7 +1035,7 @@ export class KaratekaCrowd {
         const agent = candidates[k];
         this.teamArray[agent] = toTeam;
         this.displayTeam[agent] = toTeam;
-        this.lookArray[agent * 3] = toTeam;
+        this.lookArray[agent * 4] = toTeam;
       }
       this.lookAttr.needsUpdate = true;
     }
@@ -1159,8 +1172,12 @@ export class KaratekaCrowd {
     this.elapsedTime += delta;
     this.shaderUniforms.uTime.value = this.elapsedTime;
 
-    // Intro 1v1 standoff: featured Red (0) & Blue (1) hold low Focused (#2) stance waiting for pick!
+    const FRONT_HEADING = -0.27;
+    const SIDE_HEADING = FRONT_HEADING + Math.PI * 0.5;
+
+    // Intro 1v1 standoff: Red (0) & Blue (1) hold low Focused (#2) stance with big heads turned right at the camera!
     if (this.mode === 'INTRO_PICK') {
+      const glance = Math.sin(this.elapsedTime * 1.45) * 0.16;
       for (let i = 0; i < this.count; i++) {
         this.phase[i] += delta * (i < 2 ? 3.2 : 1.0);
         const base4 = i * 4;
@@ -1168,10 +1185,18 @@ export class KaratekaCrowd {
         this.animArray[base4 + 1] = 0;
         this.animArray[base4 + 2] = i < 2 ? 6.0 : 0.0; // Pose 6 = Concentrado
         this.animArray[base4 + 3] = 0;
-        const base3 = i * 3;
-        this.lookArray[base3] = this.displayTeam[i];
-        this.lookArray[base3 + 1] = 0;
-        this.lookArray[base3 + 2] = i < 2 ? 1.0 : 0.0; // Face #2 (index 1) = Concentrado
+
+        // Turn the 2 intro fighters' heads directly toward the camera (with a subtle glance toward each other!)
+        let yaw = 0;
+        if (i < 2) {
+          const toCam = angleDiff(this.heading[i], FRONT_HEADING);
+          yaw = toCam + (i === 0 ? glance : -glance);
+          this.headYaw[i] = yaw;
+        }
+        this.lookArray[base4] = this.displayTeam[i];
+        this.lookArray[base4 + 1] = 0;
+        this.lookArray[base4 + 2] = i < 2 ? 1.0 : 0.0; // Face #2 (index 1) = Concentrado
+        this.lookArray[base4 + 3] = yaw;
       }
       this.animAttr.needsUpdate = true;
       this.lookAttr.needsUpdate = true;
@@ -1182,9 +1207,6 @@ export class KaratekaCrowd {
     if (this.crowdReveal < 1) {
       this.crowdReveal = Math.min(1, this.crowdReveal + delta * 3.0);
     }
-
-    const FRONT_HEADING = -0.25;
-    const SIDE_HEADING = FRONT_HEADING + Math.PI * 0.5;
 
     if (this.mode !== 'ROAM') {
       this.modeTimer += delta;
@@ -1290,7 +1312,7 @@ export class KaratekaCrowd {
         morphT,
       );
 
-      // --- 1. GRABBED KARATEKA (RESCUED + SHOCKED #5 FACE + PENDULUM DRAG INERTIA) ---
+      // --- 1. GRABBED KARATEKA (TURNS DIRECTLY TO CAMERA WITH SHOCKED #5 FACE + PENDULUM INERTIA!) ---
       if (i === this.grabbedIndex) {
         this.pressure[i] = 0;
         const followT = 1 - Math.exp(-36 * delta);
@@ -1304,6 +1326,23 @@ export class KaratekaCrowd {
         const velSmooth = 1 - Math.exp(-10 * delta);
         this.velX[i] = THREE.MathUtils.lerp(this.velX[i], instVx, velSmooth);
         this.velZ[i] = THREE.MathUtils.lerp(this.velZ[i], instVz, velSmooth);
+
+        // Smoothly spin body to face the camera & snap head look straight at the player!
+        this.heading[i] = lerpAngle(
+          this.heading[i],
+          FRONT_HEADING,
+          1 - Math.exp(-10 * delta),
+        );
+        const grabHeadTarget = THREE.MathUtils.clamp(
+          angleDiff(this.heading[i], FRONT_HEADING),
+          -1.25,
+          1.25,
+        );
+        this.headYaw[i] = THREE.MathUtils.lerp(
+          this.headYaw[i],
+          grabHeadTarget,
+          1 - Math.exp(-18 * delta),
+        );
 
         const targetSurfaceY = this.grabTargetY - GRAB_LIFT_Y;
         this.posY[i] = THREE.MathUtils.lerp(this.posY[i], targetSurfaceY, followT);
@@ -1327,10 +1366,10 @@ export class KaratekaCrowd {
         this.animArray[base4 + 2] = 3.0;
         this.animArray[base4 + 3] = this.hopY[i];
 
-        const base3 = i * 3;
-        this.lookArray[base3] = this.displayTeam[i];
-        this.lookArray[base3 + 1] = 0;
-        this.lookArray[base3 + 2] = 4.0;
+        this.lookArray[base4] = this.displayTeam[i];
+        this.lookArray[base4 + 1] = 0;
+        this.lookArray[base4 + 2] = 4.0;
+        this.lookArray[base4 + 3] = this.headYaw[i];
         continue;
       }
 
@@ -1349,10 +1388,10 @@ export class KaratekaCrowd {
         this.animArray[base4 + 2] = 0;
         this.animArray[base4 + 3] = this.hopY[i];
 
-        const base3 = i * 3;
-        this.lookArray[base3] = this.displayTeam[i];
-        this.lookArray[base3 + 1] = 0;
-        this.lookArray[base3 + 2] = 0;
+        this.lookArray[base4] = this.displayTeam[i];
+        this.lookArray[base4 + 1] = 0;
+        this.lookArray[base4 + 2] = 0;
+        this.lookArray[base4 + 3] = 0;
         continue;
       }
 
@@ -1809,7 +1848,23 @@ export class KaratekaCrowd {
           vz *= -0.55;
         }
 
-        if (!lockHeading) {
+        const faceCameraBody =
+          poseId === 5 ||
+          poseId === 7 ||
+          poseId === 9 ||
+          poseId === 10 ||
+          poseId === 12 ||
+          poseId === 14 ||
+          poseId === 16 ||
+          (poseId === 0 && nearestEnemy === -1);
+
+        if (faceCameraBody && this.mode === 'ROAM') {
+          this.heading[i] = lerpAngle(
+            this.heading[i],
+            FRONT_HEADING,
+            1 - Math.exp(-7 * delta),
+          );
+        } else if (!lockHeading) {
           const curSpeed = Math.hypot(vx, vz);
           if (curSpeed > 0.14) {
             const desiredAngle = Math.atan2(vx, vz);
@@ -1852,6 +1907,20 @@ export class KaratekaCrowd {
         this.mode === 'VICTORY_BOW_FRONT' ||
         this.mode === 'VICTORY_BOW_SIDE';
 
+      // Cheat-to-camera head turn: keeps all 16 big chibi expressions facing the viewer!
+      let targetHeadYaw = 0;
+      if (!isBowPose) {
+        const toCam = angleDiff(this.heading[i], FRONT_HEADING);
+        if (Math.abs(toCam) < 2.1) {
+          targetHeadYaw = THREE.MathUtils.clamp(toCam * 0.62, -0.82, 0.82);
+        }
+      }
+      this.headYaw[i] = THREE.MathUtils.lerp(
+        this.headYaw[i],
+        targetHeadYaw,
+        1 - Math.exp(-10 * delta),
+      );
+
       const base4 = i * 4;
       this.animArray[base4] = this.phase[i];
       this.animArray[base4 + 1] = isBowPose
@@ -1860,10 +1929,10 @@ export class KaratekaCrowd {
       this.animArray[base4 + 2] = poseId;
       this.animArray[base4 + 3] = this.hopY[i];
 
-      const base3 = i * 3;
-      this.lookArray[base3] = this.displayTeam[i];
-      this.lookArray[base3 + 1] = this.pressure[i];
-      this.lookArray[base3 + 2] = faceIdx;
+      this.lookArray[base4] = this.displayTeam[i];
+      this.lookArray[base4 + 1] = this.pressure[i];
+      this.lookArray[base4 + 2] = faceIdx;
+      this.lookArray[base4 + 3] = this.headYaw[i];
     }
 
     this.animAttr.needsUpdate = true;
@@ -1913,10 +1982,14 @@ export class KaratekaCrowd {
   }
 }
 
-function lerpAngle(a, b, t) {
+function angleDiff(a, b) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (diff < -Math.PI) diff += Math.PI * 2;
-  return a + diff * t;
+  return diff;
+}
+
+function lerpAngle(a, b, t) {
+  return a + angleDiff(a, b) * t;
 }
 
 function smoothstep(edge0, edge1, x) {
