@@ -340,12 +340,13 @@ export class KaratekaCrowd {
     this.strikeCooldown = new Float32Array(this.count);
 
     // Spatial hash grid sized cleanly for generous airy spacing
-    this.cellSize = 1.15;
+    this.cellSize = 1.25;
     this.gridCols = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / this.cellSize) + 2;
     this.gridRows = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) / this.cellSize) + 2;
     this.gridHead = new Int32Array(this.gridCols * this.gridRows);
     this.gridNext = new Int32Array(this.count);
     this.localCrowdCount = new Uint8Array(this.count);
+    this.targetedCount = new Uint8Array(this.count);
 
     // Individual fingertip grab state
     this.grabbedIndex = -1;
@@ -399,11 +400,36 @@ export class KaratekaCrowd {
     this.heroTimer.fill(0);
     this.wheel?.group.updateMatrixWorld(true);
 
-    // 1. Place 26 karatekas (13 Aka Red + 13 Ao Blue) as reinforcements riding the Wheel of Venice!
-    const wheelRiders = this.wheel ? Math.min(26, this.wheel.cabinCount) : 0;
+    // 1. Place 16 karatekas (8 Aka Red + 8 Ao Blue) spaced nicely around the Wheel of Venice as reinforcements!
+    const wheelRiders = this.wheel ? Math.min(16, this.wheel.cabinCount) : 0;
 
-    // 2. Place 8 karatekas (4 Aka + 4 Ao = four 1v1 king-of-the-hill duels!) on top of the 4 Palazzo corner towers!
+    // 2. Place 8 karatekas (four clean 1v1 king-of-the-hill duels!) on top of the 4 Palazzo corner towers!
     const towerFighters = 8;
+
+    // Pre-generate clean, well-spaced 1v1 duel centers across every zone so the match starts orderly!
+    const remainingPairs = Math.floor((this.count - wheelRiders - towerFighters) / 2);
+    const pairCenters = [];
+    for (let p = 0; p < remainingPairs; p++) {
+      const zoneIndex = p % ZONES.length;
+      const zn = ZONES[zoneIndex];
+      let cx = (zn.minX + zn.maxX) * 0.5;
+      let cz = (zn.minZ + zn.maxZ) * 0.5;
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const tx = THREE.MathUtils.lerp(zn.minX + 0.45, zn.maxX - 0.45, Math.random());
+        const tz = THREE.MathUtils.lerp(zn.minZ + 0.45, zn.maxZ - 0.45, Math.random());
+        let tooClose = false;
+        for (let k = 0; k < pairCenters.length; k++) {
+          if (Math.hypot(tx - pairCenters[k].x, tz - pairCenters[k].z) < 1.35) {
+            tooClose = true;
+            break;
+          }
+        }
+        cx = tx;
+        cz = tz;
+        if (!tooClose) break;
+      }
+      pairCenters.push({ x: cx, z: cz, zoneIndex });
+    }
 
     for (let i = 0; i < this.count; i++) {
       const team = i % 2; // 0 = Aka Red, 1 = Ao Blue
@@ -412,30 +438,32 @@ export class KaratekaCrowd {
       this.lookArray[i * 2] = team;
       this.lookArray[i * 2 + 1] = 0;
       this.phase[i] = Math.random() * Math.PI * 2;
-      this.baseSpeed[i] = 1.15 + Math.random() * 0.5;
-      this.scale[i] = 1.0 + Math.random() * 0.18;
-      this.fightStyle[i] = Math.random() < 0.42 ? 1 : 0;
+      this.baseSpeed[i] = 1.15 + Math.random() * 0.35;
+      // Slightly chunkier, more legible designer-toy proportions on mobile!
+      this.scale[i] = 1.16 + Math.random() * 0.14;
+      this.fightStyle[i] = Math.random() < 0.4 ? 1 : 0;
       this.hopY[i] = 0;
       this.hopVel[i] = 0;
       this.actionState[i] = 0;
-      this.strikeCooldown[i] = 0.5 + Math.random() * 1.5;
+      this.strikeCooldown[i] = 0.6 + Math.random() * 1.4;
 
       if (i < wheelRiders) {
-        this.wheelCabin[i] = i;
+        const cabinIdx = Math.floor((i * this.wheel.cabinCount) / wheelRiders);
+        this.wheelCabin[i] = cabinIdx;
         this.zoneIdx[i] = -1;
-        this.wheel.getCabinPerchWorldPosition(i, this._cabinPos);
+        this.wheel.getCabinPerchWorldPosition(cabinIdx, this._cabinPos);
         this.posX[i] = this._cabinPos.x;
         this.posY[i] = this._cabinPos.y;
         this.posZ[i] = this._cabinPos.z;
         this.heading[i] = team === 0 ? 0.4 : -2.6;
-        this.actionState[i] = 2.0;
+        this.actionState[i] = 1.0;
         continue;
       }
 
       if (i < wheelRiders + towerFighters) {
         const towerIdx = Math.floor((i - wheelRiders) / 2);
         const tower = TOWERS[towerIdx];
-        const side = team === 0 ? -0.24 : 0.24;
+        const side = team === 0 ? -0.26 : 0.26;
         this.posX[i] = tower.x + side;
         this.posZ[i] = tower.z;
         this.posY[i] = tower.y;
@@ -444,24 +472,21 @@ export class KaratekaCrowd {
         continue;
       }
 
-      const remIdx = i - (wheelRiders + towerFighters);
-      const zoneIndex = remIdx % ZONES.length;
-      const z = ZONES[zoneIndex];
-      this.zoneIdx[i] = zoneIndex;
+      const pairIdx = Math.floor((i - wheelRiders - towerFighters) / 2);
+      const pair = pairCenters[pairIdx % pairCenters.length];
+      this.zoneIdx[i] = pair.zoneIndex;
 
-      const spanX = z.maxX - z.minX;
-      const xMin = team === 0 ? z.minX : z.minX + spanX * 0.25;
-      const xMax = team === 0 ? z.maxX - spanX * 0.25 : z.maxX;
-
-      const xPos = THREE.MathUtils.lerp(xMin, xMax, Math.random());
-      const zPos = THREE.MathUtils.lerp(z.minZ, z.maxZ, Math.random());
+      // Place each Aka/Ao pair cleanly face-to-face in an orderly 1v1 duel!
+      const sideOffset = team === 0 ? -0.4 : 0.4;
+      const xPos = THREE.MathUtils.clamp(pair.x + sideOffset, BOUNDS.minX + 0.4, BOUNDS.maxX - 0.4);
+      const zPos = pair.z;
 
       this.posX[i] = xPos;
       this.posZ[i] = zPos;
       this.posY[i] = getSurfaceHeight(xPos, zPos);
       this.heading[i] = team === 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      this.velX[i] = (team === 0 ? 1 : -1) * 0.35;
-      this.velZ[i] = (Math.random() - 0.5) * 0.35;
+      this.velX[i] = 0;
+      this.velZ[i] = 0;
     }
 
     this.lookAttr.needsUpdate = true;
@@ -842,19 +867,24 @@ export class KaratekaCrowd {
     }
 
     this.rebuildSpatialGrid();
+    this.targetedCount.fill(0);
 
+    // Wide, super readable spacing so every duel has clear breathing room!
     const invCell = 1 / this.cellSize;
-    const minSep = 0.74;
+    const minSep = 0.84;
     const minSepSq = minSep * minSep;
-    const engageDist = 1.12;
-    const idealCombatGap = 0.8;
-    const seekDistSq = 3.6 * 3.6;
-    const pressureRadiusSq = 1.5 * 1.5;
+    const engageDist = 1.2;
+    const idealCombatGap = 0.88;
+    const seekDistSq = 4.5 * 4.5;
+    const pressureRadiusSq = 1.65 * 1.65;
     const morphT = 1 - Math.exp(-9 * delta);
 
     for (let i = 0; i < this.count; i++) {
       if (this.convertCooldown[i] > 0) {
         this.convertCooldown[i] = Math.max(0, this.convertCooldown[i] - delta);
+      }
+      if (this.heroTimer[i] > 0) {
+        this.heroTimer[i] = Math.max(0, this.heroTimer[i] - delta);
       }
 
       // Smoothly morph displayed Red/Blue color on GPU
@@ -971,9 +1001,10 @@ export class KaratekaCrowd {
       let nearestEnemy = -1;
       let bestEnemyScore = seekDistSq;
       let nearbyCount = 0;
-      let localAllies = 1; // Includes self
+      let localAllies = this.heroTimer[i] > 0 ? 2.5 : 1.0; // Includes self (Champions count as 2.5!)
       let localEnemies = 0;
-      const sepStrength = this.mode === 'FORMING' ? 3.5 : 11.8;
+      let enemyHeroNearby = false;
+      const sepStrength = this.mode === 'FORMING' ? 3.5 : 13.5;
 
       if (this.mode !== 'BOW') {
         for (let oz = -2; oz <= 2; oz++) {
@@ -1001,14 +1032,21 @@ export class KaratekaCrowd {
                   nearbyCount += 1;
                 }
                 if (d2 < pressureRadiusSq) {
+                  const isHero = this.heroTimer[j] > 0;
+                  const weight = isHero ? 2.5 : 1.0;
                   if (this.teamArray[j] === myTeam) {
-                    localAllies += 1;
+                    localAllies += weight;
                   } else {
-                    localEnemies += 1;
+                    localEnemies += weight;
+                    if (isHero) enemyHeroNearby = true;
                   }
                 }
                 if (this.teamArray[j] !== myTeam && d2 < seekDistSq) {
-                  const crowdPenalty = this.localCrowdCount[j] * 0.95;
+                  // Strongly prefer untargeted foes so normal AI stays in calm, readable 1v1 duels!
+                  const crowdPenalty =
+                    this.heroTimer[i] > 0
+                      ? this.targetedCount[j] * 0.4
+                      : this.targetedCount[j] * 3.8 + this.localCrowdCount[j] * 1.4;
                   const score = d2 + crowdPenalty;
                   if (score < bestEnemyScore) {
                     bestEnemyScore = score;
@@ -1023,18 +1061,22 @@ export class KaratekaCrowd {
         }
       }
       this.localCrowdCount[i] = nearbyCount;
+      if (nearestEnemy !== -1) {
+        this.targetedCount[nearestEnemy] += 1;
+      }
 
       // --- DOMINO 2v1 CONVERSION MECHANIC ---
-      // 1v1 stays balanced; 2v1, 3v1, or 3v2 builds pressure until the outnumbered fighter flips team!
+      // Unassisted background skirmishes stay calm; player-dropped Champions trigger crisp Domino flips!
       if (!this.winner && this.convertCooldown[i] <= 0 && this.mode === 'ROAM') {
         if (localEnemies >= 2 && localEnemies > localAllies) {
           const advantage = localEnemies - localAllies;
-          this.pressure[i] += advantage * 0.56 * delta;
+          const rate = enemyHeroNearby ? 0.68 : 0.18;
+          this.pressure[i] += advantage * rate * delta;
           if (this.pressure[i] >= 1.0) {
             const newTeam = myTeam > 0.5 ? 0 : 1;
             this.teamArray[i] = newTeam;
             this.pressure[i] = 0;
-            this.convertCooldown[i] = 1.85;
+            this.convertCooldown[i] = 2.4;
             this.hopVel[i] = 2.65;
             this.callbacks.onConvert?.(x, y, z, newTeam > 0.5);
           }

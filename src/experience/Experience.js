@@ -56,7 +56,7 @@ export class Experience {
     this.scene.add(this.diorama.group);
 
     this.lastConvertRippleTime = 0;
-    this.crowd = new KaratekaCrowd(240, this.diorama.wheel, {
+    this.crowd = new KaratekaCrowd(100, this.diorama.wheel, {
       onConvert: (x, y, z, isAo) => {
         this.diorama.spawnConfetti(x, y, z, isAo, 12);
         const now = performance.now();
