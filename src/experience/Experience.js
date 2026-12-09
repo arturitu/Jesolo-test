@@ -56,15 +56,9 @@ export class Experience {
     this.diorama = new JesoloDiorama();
     this.scene.add(this.diorama.group);
 
-    this.lastConvertRippleTime = 0;
     this.crowd = new KaratekaCrowd(100, this.diorama.wheel, {
       onConvert: (x, y, z, isAo) => {
         this.diorama.spawnConfetti(x, y, z, isAo, 12);
-        const now = performance.now();
-        if (now - this.lastConvertRippleTime >= 85) {
-          this.lastConvertRippleTime = now;
-          this.diorama.spawnRipple(x, z, 0.85, isAo ? 0x2463d8 : 0xd93838, y);
-        }
       },
       onVictoryStart: () => {
         this.isGrabbingKarateka = false;
@@ -89,6 +83,49 @@ export class Experience {
       },
     });
     this.scene.add(this.crowd.mesh);
+
+    // Clear 3D overhead pointer hovering over whichever karateka the camera is following
+    this.beaconDisposables = [];
+    this.followBeacon = new THREE.Group();
+    const coneGeo = new THREE.ConeGeometry(0.115, 0.22, 4);
+    coneGeo.rotateX(Math.PI);
+    const rimGeo = new THREE.ConeGeometry(0.138, 0.255, 4);
+    rimGeo.rotateX(Math.PI);
+    const gemGeo = new THREE.OctahedronGeometry(0.065, 0);
+
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xffd53d,
+      emissive: 0xffb800,
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+      metalness: 0.15,
+    });
+    const inkOutlineMat = new THREE.MeshBasicMaterial({
+      color: 0x25222a,
+      side: THREE.BackSide,
+    });
+    const gemMat = new THREE.MeshStandardMaterial({
+      color: 0xfffdf7,
+      emissive: 0xfff3c4,
+      emissiveIntensity: 0.4,
+      roughness: 0.25,
+    });
+
+    const arrow = new THREE.Mesh(coneGeo, goldMat);
+    const outline = new THREE.Mesh(rimGeo, inkOutlineMat);
+    const gem = new THREE.Mesh(gemGeo, gemMat);
+    gem.position.y = 0.17;
+    this.followBeacon.add(outline, arrow, gem);
+    this.followBeacon.visible = false;
+    this.scene.add(this.followBeacon);
+    this.beaconDisposables.push(
+      coneGeo,
+      rimGeo,
+      gemGeo,
+      goldMat,
+      inkOutlineMat,
+      gemMat,
+    );
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
 
@@ -206,13 +243,6 @@ export class Experience {
     const info = this.crowd.startFromIntro(chosenIdx);
 
     this.diorama.spawnConfetti(info.x, info.y, info.z, info.isAo, 22);
-    this.diorama.spawnRipple(
-      info.x,
-      info.z,
-      2.3,
-      info.isAo ? 0x2463d8 : 0xd93838,
-      info.y,
-    );
     this.callbacks.onIntroHajime?.(info.isAo ? 'blue' : 'red');
 
     const isPortrait = this.camera.aspect < 1;
@@ -379,14 +409,7 @@ export class Experience {
         const dropped = this.crowd.releaseGrabbedKarateka();
         this.diorama.setMagnetIndicator(false);
         if (dropped) {
-          this.diorama.spawnRipple(
-            dropped.x,
-            dropped.z,
-            0.95,
-            dropped.isAo ? 0x2463d8 : 0xd93838,
-            dropped.y,
-          );
-          // Lock camera to follow this karateka's adventures until you pick another!
+          // Lock camera & overhead beacon to follow this karateka until you pick another!
           this.followedIndex = dropped.index;
         }
         // Hold the macro close-up for a crisp beat, then glide smoothly to followZoom!
@@ -412,7 +435,6 @@ export class Experience {
         );
         if (wheelHits.length > 0) {
           this.diorama.wheel.triggerSpinBoost();
-          this.diorama.spawnRipple(-7.35, -2.05, 2.8, 0xffd57a, 0.2);
         }
       }
     };
@@ -548,19 +570,35 @@ export class Experience {
     }
 
     // Steadycam follow on the chosen or last-released karateka until another is grabbed or panned
-    if (
+    this.crowd.followedIndex =
+      this.followedIndex >= 0 && !this.crowd.winner ? this.followedIndex : -1;
+
+    const showFollowBeacon =
       this.followedIndex >= 0 &&
       !this.isGrabbingKarateka &&
-      !this.isPanningCamera &&
       !this.crowd.winner &&
-      this.crowd.getAgentPosition(this.followedIndex, this._followPos)
-    ) {
-      this.panTarget.set(
+      this.crowd.mode !== 'INTRO_PICK' &&
+      this.crowd.getAgentPosition(this.followedIndex, this._followPos);
+
+    if (showFollowBeacon) {
+      this.followBeacon.visible = true;
+      this.followBeacon.position.set(
         this._followPos.x,
-        Math.max(0.42, this._followPos.y + 0.36),
+        this._followPos.y + 0.96 + Math.sin(this.elapsed * 5.2) * 0.055,
         this._followPos.z,
       );
-      this.clampPanTarget(true);
+      this.followBeacon.rotation.y = this.elapsed * 2.4;
+
+      if (!this.isPanningCamera) {
+        this.panTarget.set(
+          this._followPos.x,
+          Math.max(0.42, this._followPos.y + 0.36),
+          this._followPos.z,
+        );
+        this.clampPanTarget(true);
+      }
+    } else {
+      this.followBeacon.visible = false;
     }
 
     this.updateEdgePan(delta);
@@ -616,6 +654,9 @@ export class Experience {
     window.removeEventListener('pointercancel', this.onPointerUp);
     this.canvas.removeEventListener('wheel', this.onWheel);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    for (const item of this.beaconDisposables) {
+      item.dispose?.();
+    }
     this.diorama.dispose();
     this.crowd.dispose();
     this.envRenderTarget.dispose();

@@ -304,13 +304,9 @@ export class JesoloDiorama {
         ];
 
     const perCannon = isEncore ? 60 : 68;
-    const ringColor = isAo ? 0x2463d8 : 0xe03238;
 
     for (let c = 0; c < cannons.length; c++) {
       const origin = cannons[c];
-      if (!isEncore || c === 1) {
-        this.spawnRipple(origin.x, origin.z, isEncore ? 3.8 : 4.6, ringColor, 0.02);
-      }
 
       for (let k = 0; k < perCannon; k++) {
         const idx = this.confettiCursor;

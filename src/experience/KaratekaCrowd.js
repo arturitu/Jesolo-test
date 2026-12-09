@@ -8,28 +8,22 @@ const BOUNDS = { minX: -8.2, maxX: 8.6, minZ: -4.2, maxZ: 5.7 };
 const PX = 0.45;
 const PZ = -1.05;
 
-// 4 high corner stair towers (matches PalazzoTurismo.js)
-const TOWERS = [
-  { x: PX - 1.58, z: PZ + 1.25, half: 0.41, y: 2.57 },
-  { x: PX + 0.72, z: PZ + 1.25, half: 0.41, y: 2.57 },
-  { x: PX - 1.48, z: PZ - 1.35, half: 0.41, y: 2.57 },
-  { x: PX + 1.48, z: PZ - 1.35, half: 0.41, y: 2.57 },
-];
+// No corner towers in the classic arched-rib Palazzo model
+const TOWERS = [];
 
-// Clean, spacious combat territories across Palazzo roofs, terraces, flat lawns & plazas (STRICTLY in front of the rear-left Wheel!)
+// Spacious combat territories across the arched Palazzo roof, canopy, plazas & flat green lawns (STRICTLY in front of the rear-left Wheel!)
 const ZONES = [
-  // Rooftop & mid-level terraces on Palazzo del Turismo
-  { name: 'roof-center', minX: PX - 1.1, maxX: PX + 1.1, minZ: PZ - 1.05, maxZ: PZ + 0.65 },
-  { name: 'roof-left', minX: PX - 2.95, maxX: PX - 1.5, minZ: PZ - 1.55, maxZ: PZ + 0.85 },
-  { name: 'roof-right', minX: PX + 1.5, maxX: PX + 2.95, minZ: PZ - 1.55, maxZ: PZ + 0.85 },
-  { name: 'foyer-roof', minX: PX - 2.65, maxX: PX + 0.65, minZ: PZ + 1.3, maxZ: PZ + 2.45 },
-  { name: 'terrace', minX: PX + 1.15, maxX: PX + 3.25, minZ: PZ + 1.0, maxZ: PZ + 2.6 },
+  // Arched Palazzo roof & cantilevered canopy
+  { name: 'roof-left', minX: PX - 2.95, maxX: PX - 1.1, minZ: PZ - 1.85, maxZ: PZ + 1.85 },
+  { name: 'roof-center', minX: PX - 1.0, maxX: PX + 1.0, minZ: PZ - 1.85, maxZ: PZ + 1.85 },
+  { name: 'roof-right', minX: PX + 1.1, maxX: PX + 2.95, minZ: PZ - 1.85, maxZ: PZ + 1.85 },
+  { name: 'canopy-deck', minX: PX - 1.45, maxX: PX + 1.45, minZ: PZ + 2.08, maxZ: PZ + 2.88 },
   // Ground-level Piazza Brescia plazas & flat green lawns (open area directly in front of the Wheel!)
   { name: 'wheel-forecourt-north', minX: -7.6, maxX: -4.4, minZ: 1.2, maxZ: 3.1 },
   { name: 'wheel-forecourt-south', minX: -7.6, maxX: -3.4, minZ: 3.3, maxZ: 5.45 },
-  { name: 'front-stairs-plaza', minX: -2.8, maxX: 0.4, minZ: 2.8, maxZ: 5.5 },
-  { name: 'front-lawn', minX: 0.9, maxX: 5.0, minZ: 3.1, maxZ: 5.2 },
-  { name: 'east-courtyard', minX: 4.5, maxX: 5.9, minZ: -2.7, maxZ: 4.2 },
+  { name: 'front-stairs-plaza', minX: -2.8, maxX: 0.9, minZ: 2.2, maxZ: 5.5 },
+  { name: 'front-lawn', minX: 1.1, maxX: 5.2, minZ: 2.9, maxZ: 5.3 },
+  { name: 'east-courtyard', minX: 4.1, maxX: 5.9, minZ: -2.9, maxZ: 4.2 },
   { name: 'east-lawn', minX: 6.45, maxX: 8.5, minZ: -0.9, maxZ: 4.2 },
   { name: 'north-east-plaza', minX: 3.4, maxX: 7.4, minZ: -4.1, maxZ: -2.95 },
 ];
@@ -47,82 +41,32 @@ function isBlockedGround(x, z) {
 }
 
 /**
- * Analytical surface height matching restored PalazzoTurismo.js + flat plazas & lawns.
+ * Analytical surface height matching the restored classic arched-rib Palazzo del Turismo + flat lawns.
  */
 export function getSurfaceHeight(x, z) {
-  // 1. High corner towers (y = 2.57)
-  for (let i = 0; i < TOWERS.length; i++) {
-    const t = TOWERS[i];
-    if (Math.abs(x - t.x) <= t.half && Math.abs(z - t.z) <= t.half) {
-      return t.y;
-    }
-  }
-
-  // Local coords inside Palazzo del Turismo
   const lx = x - PX;
   const lz = z - PZ;
 
-  // 2. Central flat arena roof (y = 2.01)
-  if (lx >= -1.42 && lx <= 1.42 && lz >= -1.38 && lz <= 0.98) {
-    return 2.01;
+  // 1. Sculptural curved arched Palazzo roof (exact quadratic parabola of arched shell)
+  if (lx >= -3.28 && lx <= 3.28 && lz >= -2.22 && lz <= 2.22) {
+    const u = THREE.MathUtils.clamp(lx / 3.275, -1, 1);
+    return 2.46 + 0.62 * (1 - u * u);
   }
 
-  // 3. Left & right parallel North-South corrugated barrel vaults (x = ±1.61, ±2.28, ±2.95)
-  if (Math.abs(lx) >= 1.28 && Math.abs(lx) <= 3.3 && lz >= -1.7 && lz <= 1.1) {
-    const absLx = Math.abs(lx);
-    const bays = [1.61, 2.28, 2.95];
-    let bestH = 1.88;
-    for (let b = 0; b < bays.length; b++) {
-      const dx = Math.abs(absLx - bays[b]);
-      if (dx < 0.32) {
-        const arch = Math.sqrt(Math.max(0, 0.32 * 0.32 - dx * dx)) * 0.72;
-        bestH = Math.max(bestH, 1.88 + arch);
-      }
+  // 2. Cantilevered entrance canopy (y = 1.34)
+  if (lx >= -1.75 && lx <= 1.75 && lz >= 1.96 && lz <= 3.0) {
+    return 1.34;
+  }
+
+  // 3. Broad low entrance steps
+  if (lx >= -1.95 && lx <= 1.95 && lz >= 1.98 && lz <= 2.72) {
+    if (lx >= -1.7 && lx <= 1.7 && lz <= 2.44) {
+      return 0.16;
     }
-    return bestH;
+    return 0.08;
   }
 
-  // 4. Rear East-West barrel vaults (z = -1.98, -1.45)
-  if (lx >= -1.35 && lx <= 1.35 && lz >= -2.35 && lz <= -1.1) {
-    const bays = [-1.98, -1.45];
-    let bestH = 1.88;
-    for (let b = 0; b < bays.length; b++) {
-      const dz = Math.abs(lz - bays[b]);
-      if (dz < 0.34) {
-        const arch = Math.sqrt(Math.max(0, 0.34 * 0.34 - dz * dz)) * 0.74;
-        bestH = Math.max(bestH, 1.88 + arch);
-      }
-    }
-    return bestH;
-  }
-
-  // 5. Remaining main Palazzo core roof
-  if (lx >= -3.38 && lx <= 3.38 && lz >= -2.3 && lz <= 1.6) {
-    return 1.88;
-  }
-
-  // 6. Front dark foyer roof (y = 1.26)
-  if (lx >= -2.9 && lx <= 1.0 && lz >= 1.15 && lz <= 2.55) {
-    return 1.26;
-  }
-
-  // 7. Left Tropicarium annex roof (y = 0.97)
-  if (lx >= -4.31 && lx <= -2.79 && lz >= -0.15 && lz <= 2.05) {
-    return 0.97;
-  }
-
-  // 8. Signature front-right concentric-square mosaic terrace (y = 0.68)
-  if (lx >= 1.04 && lx <= 3.42 && lz >= 0.88 && lz <= 2.75) {
-    return 0.68;
-  }
-
-  // 9. Grand white travertine entrance staircase (smooth slope from y=0.54 down to y=0.0)
-  if (lx >= -2.12 && lx <= -0.48 && lz >= 2.58 && lz <= 3.92) {
-    const t = THREE.MathUtils.clamp((lz - 2.58) / 1.34, 0, 1);
-    return THREE.MathUtils.lerp(0.54, 0.0, t);
-  }
-
-  // 10. Completely flat ground plaza & green lawns
+  // 4. Completely flat ground plaza & green lawns
   return 0.0;
 }
 
@@ -539,6 +483,7 @@ export class KaratekaCrowd {
 
     // Individual fingertip grab state
     this.grabbedIndex = -1;
+    this.followedIndex = -1;
     this.grabTargetX = 0;
     this.grabTargetY = 0;
     this.grabTargetZ = 0;
@@ -602,11 +547,11 @@ export class KaratekaCrowd {
     this.stamina.fill(1.0);
     this.headYaw.fill(0);
 
-    // 0. Center-stage intro standoff: index 0 (Red) vs index 1 (Blue) at (0, 0, 3.2)!
+    // 0. Center-stage intro standoff: index 0 (Red) vs index 1 (Blue) at (0, 0, 4.15)!
     const introFighters = 2;
 
-    // 1. Place 8 karatekas (four clean 1v1 king-of-the-hill duels!) on top of the 4 Palazzo corner towers!
-    const towerFighters = 8;
+    // 1. All remaining pairs distribute cleanly across arched roof, canopy, plazas, and flat lawns!
+    const towerFighters = 0;
 
     // 2. Pre-generate clean, well-spaced 1v1 duel centers across every zone (keeping the intro center clear!)
     const remainingPairs = Math.floor((this.count - introFighters - towerFighters) / 2);
@@ -664,7 +609,7 @@ export class KaratekaCrowd {
         this.headYaw[i] = angleDiff(this.heading[i], -0.27);
         this.lookArray[i * 4 + 3] = this.headYaw[i];
         this.scale[i] = 1.24;
-        this.zoneIdx[i] = 7;
+        this.zoneIdx[i] = 6;
         this.velX[i] = 0;
         this.velZ[i] = 0;
         continue;
@@ -1085,7 +1030,7 @@ export class KaratekaCrowd {
 
   getAgentPosition(index, outVec) {
     if (index < 0 || index >= this.count) return false;
-    outVec.set(this.posX[index], this.posY[index], this.posZ[index]);
+    outVec.set(this.posX[index], this.posY[index] + this.hopY[index], this.posZ[index]);
     return true;
   }
 
@@ -1980,10 +1925,11 @@ export class KaratekaCrowd {
       d.rotation.set(0, this.heading[i], 0);
       const heroBoost =
         this.heroTimer[i] > 0 ? 1 + Math.min(this.heroTimer[i] / 1.5, 1) * 0.22 : 1;
+      const followBoost = i === this.followedIndex ? 1.24 : 1;
       const baseScale =
         i === this.grabbedIndex
           ? this.scale[i] * 1.2
-          : this.scale[i] * heroBoost;
+          : this.scale[i] * Math.max(heroBoost, followBoost);
       const s = i >= 2 ? baseScale * revealEase : baseScale;
       d.scale.setScalar(s);
       d.updateMatrix();
