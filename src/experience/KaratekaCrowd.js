@@ -130,43 +130,160 @@ const SHADER_HELPERS = /* glsl */ `
 const SHADER_VERTEX_DEFORM = /* glsl */ `
   vec4 anim = aAnim;
   float phase = anim.x;
-  float walkAmp = clamp(anim.y, 0.0, 1.35);
-  float action = anim.z;
+  float param = anim.y;
+  float pose = floor(anim.z + 0.5);
   float hop = anim.w;
 
-  // Action IDs ordered so walk (0) <-> punch (1) <-> kick (2) NEVER pass through grab (3), bow (4) or cheer (5)!
-  float punchFactor = clamp(1.0 - abs(action - 1.0) * 1.8, 0.0, 1.0);
-  float kickFactor  = clamp(1.0 - abs(action - 2.0) * 1.8, 0.0, 1.0);
-  float grabFactor  = clamp(1.0 - abs(action - 3.0) * 1.8, 0.0, 1.0);
-  float bowFactor   = clamp(1.0 - abs(action - 4.0) * 1.8, 0.0, 1.0);
-  float cheerFactor = clamp(1.0 - abs(action - 5.0) * 1.8, 0.0, 1.0);
-  float fightFactor = clamp(punchFactor + kickFactor, 0.0, 1.0);
-  float walkMask    = (1.0 - bowFactor) * (1.0 - fightFactor) * (1.0 - grabFactor) * (1.0 - cheerFactor);
+  float walkAmp = clamp(param, 0.0, 1.35);
+  bool isHeadOrTorso = (aPartId < 1.75);
+  bool isUpperBody   = (aPartId < 1.75 || aPartId > 3.7);
+  bool isLeftLeg     = (aPartId > 1.8 && aPartId < 2.7);
+  bool isRightLeg    = (aPartId > 2.8 && aPartId < 3.7);
+  bool isLeftArm     = (aPartId > 3.8 && aPartId < 4.7);
+  bool isRightArm    = (aPartId > 4.8 && aPartId < 5.7);
 
   vec3 p = transformed - aPivot;
-
-  float legSwing = sin(phase) * 0.65 * walkAmp * walkMask;
-  float armSwing = -sin(phase) * 0.55 * walkAmp * walkMask;
-
-  float punchWave  = sin(phase * 2.5);
-  float leftPunch  = max(0.0, punchWave) * punchFactor;
-  float rightPunch = max(0.0, -punchWave) * punchFactor;
-  float kickWave   = max(0.0, sin(phase * 1.9)) * kickFactor;
-  float cheerWave  = sin(phase * 3.2) * 0.18 * cheerFactor;
-
   float angleX = 0.0;
   float angleZ = 0.0;
+  float torsoLean = 0.0;
+  float torsoTwist = 0.0;
+  float torsoRoll = 0.0;
+  float bodyDrop = 0.0;
+  float extraBounce = 0.0;
+  float waddle = 0.0;
 
-  if (aPartId > 1.8 && aPartId < 2.7) {
-    angleX = legSwing - fightFactor * 0.22;
-  } else if (aPartId > 2.8 && aPartId < 3.7) {
-    angleX = -legSwing + fightFactor * 0.18 - kickWave * 1.5;
-  } else if (aPartId > 3.8 && aPartId < 4.7) {
-    angleX = armSwing - fightFactor * 0.85 - leftPunch * 0.88 - cheerFactor * 2.65;
-    angleZ = -fightFactor * 0.16 - cheerFactor * 0.36 + cheerWave;
-  } else if (aPartId > 4.8 && aPartId < 5.7) {
-    angleX = -armSwing - fightFactor * 0.85 - rightPunch * 0.92 - cheerFactor * 2.65;
-    angleZ = fightFactor * 0.16 + cheerFactor * 0.36 - cheerWave;
+  if (pose < 0.5) {
+    // 0 (Expr #1): Reposo / Neutral — guardia básica y caminata atenta
+    float legSwing = sin(phase) * 0.65 * walkAmp;
+    float armSwing = -sin(phase) * 0.55 * walkAmp;
+    if (isLeftLeg)  angleX = legSwing;
+    if (isRightLeg) angleX = -legSwing;
+    if (isLeftArm)  angleX = armSwing;
+    if (isRightArm) angleX = -armSwing;
+    extraBounce = abs(sin(phase)) * 0.045 * walkAmp;
+    waddle = sin(phase) * 0.085 * walkAmp;
+  } else if (pose < 1.5) {
+    // 1 (Expr #3): Kiai / Ataque — puñetazo frontal rápido con torsión
+    float pw = sin(phase * 2.6);
+    float lp = max(0.0, pw);
+    float rp = max(0.0, -pw);
+    if (isLeftLeg)  angleX = -0.22;
+    if (isRightLeg) angleX = 0.20;
+    if (isLeftArm)  { angleX = -0.88 - lp * 0.95; angleZ = -0.15; }
+    if (isRightArm) { angleX = -0.88 - rp * 0.95; angleZ = 0.15; }
+    torsoLean = 0.18;
+    torsoTwist = pw * 0.28;
+    extraBounce = abs(sin(phase * 2.0)) * 0.036;
+  } else if (pose < 2.5) {
+    // 2 (Expr #4): Furia / Combate — patada alta / combo agresivo vibrante
+    float kw = max(0.0, sin(phase * 2.1));
+    if (isLeftLeg)  angleX = -0.24;
+    if (isRightLeg) angleX = 0.18 - kw * 1.55;
+    if (isLeftArm)  { angleX = -1.15 - sin(phase * 4.0) * 0.25; angleZ = -0.24; }
+    if (isRightArm) { angleX = -1.15 + sin(phase * 4.0) * 0.25; angleZ = 0.24; }
+    torsoLean = 0.12 - kw * 0.26;
+    torsoTwist = sin(phase * 3.2) * 0.2;
+    extraBounce = abs(sin(phase * 2.1)) * 0.042;
+  } else if (pose < 3.5) {
+    // 3 (Expr #5): Sorpresa en el aire (Agarrado) — brazos abiertos + péndulo por inercia
+    if (isLeftArm)  { angleX = -0.6; angleZ = -0.45; }
+    if (isRightArm) { angleX = -0.6; angleZ = 0.45; }
+  } else if (pose < 4.5) {
+    // 4 (Expr #10): Saludo / Respeto (Rei) — reverencia tradicional suave
+    float bowDepth = clamp(param, 0.0, 1.0);
+    torsoLean = bowDepth * 0.96;
+  } else if (pose < 5.5) {
+    // 5 (Expr #9): Victoria / Celebración — puños arriba en V agitándose
+    float cw = sin(phase * 3.4) * 0.2;
+    if (isLeftArm)  { angleX = -2.68; angleZ = -0.36 + cw; }
+    if (isRightArm) { angleX = -2.68; angleZ = 0.36 - cw; }
+    torsoLean = -0.08;
+  } else if (pose < 6.5) {
+    // 6 (Expr #2): Concentrado — postura baja firme y mirada de enfoque
+    bodyDrop = -0.036;
+    if (isLeftLeg)  { angleX = -0.26; angleZ = -0.14; }
+    if (isRightLeg) { angleX = 0.26;  angleZ = 0.14; }
+    if (isLeftArm)  { angleX = -0.92; angleZ = 0.22; }
+    if (isRightArm) { angleX = -0.92; angleZ = -0.22; }
+    torsoLean = 0.16;
+    extraBounce = sin(phase * 1.6) * 0.012;
+  } else if (pose < 7.5) {
+    // 7 (Expr #5): Sorpresa / Shock en el suelo — sobresalto con brazos arriba
+    if (isLeftArm)  { angleX = -1.75; angleZ = -0.62; }
+    if (isRightArm) { angleX = -1.75; angleZ = 0.62; }
+    torsoLean = -0.22;
+    torsoRoll = sin(phase * 7.0) * 0.08;
+    extraBounce = 0.025;
+  } else if (pose < 8.5) {
+    // 8 (Expr #6): Golpeado / Daño — impacto hacia atrás con sacudida
+    if (isLeftArm)  { angleX = -1.1; angleZ = -0.85; }
+    if (isRightArm) { angleX = -1.1; angleZ = 0.85; }
+    if (isLeftLeg)  angleX = -0.28;
+    if (isRightLeg) angleX = 0.25;
+    torsoLean = -0.44;
+    torsoRoll = sin(phase * 8.5) * 0.14;
+  } else if (pose < 9.5) {
+    // 9 (Expr #7): Mareado / Débil — tambaleo lateral borracho
+    float sway = sin(phase * 2.2) * 0.34;
+    if (isLeftArm)  { angleX = -0.25; angleZ = -0.35 + sway * 0.5; }
+    if (isRightArm) { angleX = -0.25; angleZ = 0.35 + sway * 0.5; }
+    torsoRoll = sway;
+    torsoLean = 0.12 + abs(sway) * 0.25;
+  } else if (pose < 10.5) {
+    // 10 (Expr #8): Derrotado / Triste — de rodillas, encogido y cabizbajo
+    bodyDrop = -0.068;
+    if (isLeftLeg)  angleX = 1.1;
+    if (isRightLeg) angleX = 1.1;
+    if (isLeftArm)  { angleX = -0.28; angleZ = 0.18; }
+    if (isRightArm) { angleX = -0.28; angleZ = -0.18; }
+    torsoLean = 0.58;
+  } else if (pose < 11.5) {
+    // 11 (Expr #11): Burla / Provocación — gesto "ven aquí" con brazo derecho
+    float beckon = abs(sin(phase * 3.0)) * 0.55;
+    if (isLeftArm)  { angleX = -0.35; angleZ = -0.35; }
+    if (isRightArm) { angleX = -1.35 - beckon; angleZ = 0.18; }
+    torsoTwist = 0.32;
+    torsoLean = -0.08;
+    extraBounce = abs(sin(phase * 1.8)) * 0.022;
+  } else if (pose < 12.5) {
+    // 12 (Expr #12): Meditación — postura zen sentado, manos juntas y respiración calma
+    bodyDrop = -0.082;
+    if (isLeftLeg)  { angleX = -1.25; angleZ = -0.38; }
+    if (isRightLeg) { angleX = -1.25; angleZ = 0.38; }
+    if (isLeftArm)  { angleX = -0.78; angleZ = 0.44; }
+    if (isRightArm) { angleX = -0.78; angleZ = -0.44; }
+    extraBounce = sin(phase * 0.85) * 0.01;
+  } else if (pose < 13.5) {
+    // 13 (Expr #13): Bloqueo / Defensa — brazos cruzados en X firme (Juji-uke)
+    bodyDrop = -0.024;
+    if (isLeftLeg)  angleX = -0.24;
+    if (isRightLeg) angleX = 0.24;
+    if (isLeftArm)  { angleX = -1.38; angleZ = 0.58; }
+    if (isRightArm) { angleX = -1.38; angleZ = -0.58; }
+    torsoLean = -0.14;
+  } else if (pose < 14.5) {
+    // 14 (Expr #14): Agotado / Cansado — encorvado y jadeando
+    float pant = sin(phase * 2.8) * 0.09;
+    bodyDrop = -0.022;
+    if (isLeftArm)  { angleX = -0.36; angleZ = 0.14; }
+    if (isRightArm) { angleX = -0.36; angleZ = -0.14; }
+    torsoLean = 0.52 + pant;
+    extraBounce = -pant * 0.06;
+  } else if (pose < 15.5) {
+    // 15 (Expr #15): Esquive / Rapidez — sprint ágil muy inclinado con brazos atrás
+    float fastLeg = sin(phase * 1.45) * 0.92;
+    if (isLeftLeg)  angleX = fastLeg;
+    if (isRightLeg) angleX = -fastLeg;
+    if (isLeftArm)  { angleX = 0.95; angleZ = -0.22; }
+    if (isRightArm) { angleX = 0.95; angleZ = 0.22; }
+    torsoLean = 0.44;
+    extraBounce = abs(sin(phase * 1.45)) * 0.055;
+  } else {
+    // 16 (Expr #16): Orgulloso — pecho erguido y brazos cruzados satisfecho
+    if (isLeftArm)  { angleX = -1.05; angleZ = 0.68; }
+    if (isRightArm) { angleX = -1.05; angleZ = -0.68; }
+    torsoLean = -0.14;
+    extraBounce = 0.014 + sin(phase * 1.2) * 0.008;
   }
 
   if (abs(angleX) > 0.001) {
@@ -175,41 +292,28 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
   if (abs(angleZ) > 0.001) {
     p.xy = rot2(p.xy, angleZ);
   }
-
   transformed = p + aPivot;
 
-  // Smooth forward Rei bow: anim.y carries bowDepth (0 -> 1 -> 0) for crisp respectful bows!
-  if (bowFactor > 0.001 && (aPartId < 1.5 || aPartId > 3.7)) {
-    float bowDepth = clamp(anim.y, 0.0, 1.0);
-    vec3 bp = transformed - vec3(0.0, 0.12, 0.0);
-    bp.yz = rot2(bp.yz, bowFactor * bowDepth * 0.96);
-    transformed = bp + vec3(0.0, 0.12, 0.0);
+  if (isUpperBody && (abs(torsoLean) > 0.001 || abs(torsoTwist) > 0.001 || abs(torsoRoll) > 0.001)) {
+    vec3 tp = transformed - vec3(0.0, 0.12, 0.0);
+    if (abs(torsoLean) > 0.001)  tp.yz = rot2(tp.yz, torsoLean);
+    if (abs(torsoTwist) > 0.001) tp.xz = rot2(tp.xz, torsoTwist);
+    if (abs(torsoRoll) > 0.001)  tp.xy = rot2(tp.xy, torsoRoll);
+    transformed = tp + vec3(0.0, 0.12, 0.0);
   }
 
-  // Dynamic torso lean & twist during combat punches/kicks
-  if (fightFactor > 0.001 && (aPartId < 1.5 || aPartId > 3.7)) {
-    vec3 fp = transformed - vec3(0.0, 0.12, 0.0);
-    float leanX = (punchFactor * 0.16) - (kickWave * 0.22);
-    fp.yz = rot2(fp.yz, leanX);
-    float twistY = punchWave * 0.24 * punchFactor;
-    fp.xz = rot2(fp.xz, twistY);
-    transformed = fp + vec3(0.0, 0.12, 0.0);
-  }
-
-  // Calm held posture with physical pendulum inertia pivoted at the sphere head (y = 0.365)
-  // When grabFactor > 0, anim.x holds local pitch tilt and anim.y holds local roll tilt!
-  if (grabFactor > 0.001) {
+  // Calm held pendulum inertia pivoted at the sphere head (y = 0.365) when pose == 3 (grabbed)
+  if (pose > 2.5 && pose < 3.5) {
     vec3 gp = transformed - vec3(0.0, 0.365, 0.0);
-    gp.yz = rot2(gp.yz, anim.x * grabFactor);
-    gp.xy = rot2(gp.xy, anim.y * grabFactor);
+    gp.yz = rot2(gp.yz, anim.x);
+    gp.xy = rot2(gp.xy, anim.y);
     transformed = gp + vec3(0.0, 0.365, 0.0);
   }
 
-  float walkBounce = abs(sin(phase)) * 0.048 * walkAmp * walkMask;
-  float fightBounce = abs(sin(phase * 1.9)) * 0.038 * fightFactor;
-  float waddle = sin(phase) * 0.09 * walkAmp * walkMask;
-  transformed.xy = rot2(transformed.xy, waddle);
-  transformed.y += walkBounce + fightBounce + hop;
+  if (abs(waddle) > 0.001) {
+    transformed.xy = rot2(transformed.xy, waddle);
+  }
+  transformed.y += bodyDrop + extraBounce + hop;
 `;
 
 export class KaratekaCrowd {
@@ -224,11 +328,12 @@ export class KaratekaCrowd {
     this.pressure = new Float32Array(this.count);
     this.convertCooldown = new Float32Array(this.count);
     this.heroTimer = new Float32Array(this.count);
-    this.lookArray = new Float32Array(this.count * 2);
+    this.faceIndex = new Uint8Array(this.count);
+    // Dynamic aLook (vec3): x = displayTeam [0=Aka, 1=Ao], y = pressure [0..1], z = faceIdx [0..15]
+    this.lookArray = new Float32Array(this.count * 3);
     this.animArray = new Float32Array(this.count * 4);
 
-    // Dynamic aLook: x = smoothly morphed displayTeam [0=Aka, 1=Ao], y = outnumbered pressure [0..1]
-    this.lookAttr = new THREE.InstancedBufferAttribute(this.lookArray, 2);
+    this.lookAttr = new THREE.InstancedBufferAttribute(this.lookArray, 3);
     this.lookAttr.setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('aLook', this.lookAttr);
 
@@ -236,11 +341,19 @@ export class KaratekaCrowd {
     this.animAttr.setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('aAnim', this.animAttr);
 
+    // Load 4x4 RGBA karateka expression sprite sheet onto the matte sphere head
+    this.faceTexture = new THREE.TextureLoader().load('./faces.png');
+    this.faceTexture.colorSpace = THREE.SRGBColorSpace;
+    this.faceTexture.wrapS = THREE.ClampToEdgeWrapping;
+    this.faceTexture.wrapT = THREE.ClampToEdgeWrapping;
+    this.faceTexture.anisotropy = 4;
+
     this.shaderUniforms = {
       uTime: { value: 0 },
+      uFaceMap: { value: this.faceTexture },
     };
 
-    // Ultra-matte soft clay / vinyl designer-toy finish
+    // Ultra-matte soft clay / vinyl designer-toy finish + 4x4 animated face decal on sphere head
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.94,
@@ -250,6 +363,8 @@ export class KaratekaCrowd {
 
     this.material.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.shaderUniforms.uTime;
+      shader.uniforms.uFaceMap = this.shaderUniforms.uFaceMap;
+
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -258,8 +373,11 @@ export class KaratekaCrowd {
           uniform float uTime;
           attribute float aPartId;
           attribute vec3 aPivot;
-          attribute vec2 aLook;
+          attribute vec3 aLook;
           attribute vec4 aAnim;
+          varying float vPartId;
+          varying vec3 vHeadLocal;
+          varying float vFaceIdx;
           ${SHADER_HELPERS}
           `,
         )
@@ -267,9 +385,17 @@ export class KaratekaCrowd {
           '#include <color_vertex>',
           /* glsl */ `
           #include <color_vertex>
-          // Tint perfect sphere head, obi belt (1.0) and WKF mitts (4.5, 5.5) with Aka Red or Ao Blue
+          vPartId = aPartId;
+          vHeadLocal = (position - vec3(0.0, 0.365, 0.0)) / 0.114;
+          vFaceIdx = aLook.z;
+
+          // Tint sphere head (1.5), obi belt (1.0) and WKF mitts (4.5, 5.5) with Aka Red or Ao Blue
           // + subtle diegetic pulse when outnumbered (2v1+) and about to flip!
-          bool isTeamPart = (abs(aPartId - 1.0) < 0.12) || (abs(aPartId - 4.5) < 0.12) || (abs(aPartId - 5.5) < 0.12);
+          bool isTeamPart =
+            (abs(aPartId - 1.0) < 0.12) ||
+            (abs(aPartId - 1.5) < 0.12) ||
+            (abs(aPartId - 4.5) < 0.12) ||
+            (abs(aPartId - 5.5) < 0.12);
           if (isTeamPart) {
             vec3 akaRed = vec3(0.88, 0.19, 0.22);
             vec3 aoBlue = vec3(0.15, 0.43, 0.90);
@@ -287,6 +413,38 @@ export class KaratekaCrowd {
           /* glsl */ `
           #include <begin_vertex>
           ${SHADER_VERTEX_DEFORM}
+          `,
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          /* glsl */ `
+          #include <common>
+          uniform sampler2D uFaceMap;
+          varying float vPartId;
+          varying vec3 vHeadLocal;
+          varying float vFaceIdx;
+          `,
+        )
+        .replace(
+          '#include <color_fragment>',
+          /* glsl */ `
+          #include <color_fragment>
+          // Project the selected 4x4 expression cleanly onto the front hemisphere of the head
+          if (vPartId > 1.25 && vPartId < 1.75 && vHeadLocal.z > 0.02) {
+            vec3 hn = normalize(vHeadLocal);
+            float u = (atan(hn.x, hn.z) / 1.48) * 0.5 + 0.5;
+            float v = (asin(clamp(hn.y, -1.0, 1.0)) / 1.48) * 0.5 + 0.5;
+            if (u > 0.02 && u < 0.98 && v > 0.02 && v < 0.98) {
+              float fi = clamp(floor(vFaceIdx + 0.5), 0.0, 15.0);
+              float col = mod(fi, 4.0);
+              float row = floor(fi / 4.0);
+              vec2 atlasUv = vec2((col + u) * 0.25, (3.0 - row + v) * 0.25);
+              vec4 faceSample = texture2D(uFaceMap, atlasUv);
+              diffuseColor.rgb = mix(diffuseColor.rgb, faceSample.rgb, faceSample.a);
+            }
+          }
           `,
         );
     };
@@ -321,7 +479,7 @@ export class KaratekaCrowd {
     this.mesh.customDepthMaterial = this.depthMaterial;
     this.mesh.frustumCulled = false;
 
-    // Agent arrays (now full 3D: posX, posY, posZ!)
+    // Agent arrays (full 3D + 16-expression situational state timers!)
     this.posX = new Float32Array(this.count);
     this.posY = new Float32Array(this.count);
     this.posZ = new Float32Array(this.count);
@@ -332,7 +490,7 @@ export class KaratekaCrowd {
     this.baseSpeed = new Float32Array(this.count);
     this.scale = new Float32Array(this.count);
     this.zoneIdx = new Int8Array(this.count);
-    this.wheelCabin = new Int8Array(this.count); // >= 0 means riding & sparring on that Ferris wheel gondola!
+    this.wheelCabin = new Int8Array(this.count);
     this.fightStyle = new Uint8Array(this.count);
     this.hopY = new Float32Array(this.count);
     this.hopVel = new Float32Array(this.count);
@@ -341,6 +499,18 @@ export class KaratekaCrowd {
     this.formHeading = new Float32Array(this.count);
     this.actionState = new Float32Array(this.count);
     this.strikeCooldown = new Float32Array(this.count);
+
+    // Per-agent situational emotion timers for all 16 expressions!
+    this.hurtTimer = new Float32Array(this.count);
+    this.shockTimer = new Float32Array(this.count);
+    this.defeatTimer = new Float32Array(this.count);
+    this.celebrateUnitTimer = new Float32Array(this.count);
+    this.blockTimer = new Float32Array(this.count);
+    this.fatigueTimer = new Float32Array(this.count);
+    this.tauntTimer = new Float32Array(this.count);
+    this.dashTimer = new Float32Array(this.count);
+    this.stamina = new Float32Array(this.count);
+    this.idleMood = new Uint8Array(this.count); // 0 = neutral, 1 = meditation, 2 = proud
 
     // Spatial hash grid sized cleanly for generous airy spacing
     this.cellSize = 1.25;
@@ -405,6 +575,15 @@ export class KaratekaCrowd {
     this.pressure.fill(0);
     this.convertCooldown.fill(0);
     this.heroTimer.fill(0);
+    this.hurtTimer.fill(0);
+    this.shockTimer.fill(0);
+    this.defeatTimer.fill(0);
+    this.celebrateUnitTimer.fill(0);
+    this.blockTimer.fill(0);
+    this.fatigueTimer.fill(0);
+    this.tauntTimer.fill(0);
+    this.dashTimer.fill(0);
+    this.stamina.fill(1.0);
 
     // 0. Center-stage intro standoff: index 0 (Red) vs index 1 (Blue) at (0, 0, 3.2)!
     const introFighters = 2;
@@ -443,8 +622,11 @@ export class KaratekaCrowd {
       const team = i % 2; // 0 = Aka Red, 1 = Ao Blue
       this.teamArray[i] = team;
       this.displayTeam[i] = team;
-      this.lookArray[i * 2] = team;
-      this.lookArray[i * 2 + 1] = 0;
+      this.faceIndex[i] = i < 2 ? 1 : 0; // Intro duelists start focused (#2)!
+      this.lookArray[i * 3] = team;
+      this.lookArray[i * 3 + 1] = 0;
+      this.lookArray[i * 3 + 2] = this.faceIndex[i];
+      this.idleMood[i] = i % 3; // 0 = neutral, 1 = zen meditation, 2 = proud arms-crossed
       this.phase[i] = Math.random() * Math.PI * 2;
       this.baseSpeed[i] = 1.15 + Math.random() * 0.35;
       // Slightly chunkier, more legible designer-toy proportions on mobile!
@@ -452,7 +634,7 @@ export class KaratekaCrowd {
       this.fightStyle[i] = Math.random() < 0.4 ? 1 : 0;
       this.hopY[i] = 0;
       this.hopVel[i] = 0;
-      this.actionState[i] = 0;
+      this.actionState[i] = i < 2 ? 6 : 0;
       this.strikeCooldown[i] = 0.6 + Math.random() * 1.4;
 
       if (i < introFighters) {
@@ -697,6 +879,10 @@ export class KaratekaCrowd {
     this.heroTimer[idx] = 5.5;
     this.convertCooldown[idx] = 5.5;
     this.pressure[idx] = 0;
+    this.hurtTimer[idx] = 0;
+    this.defeatTimer[idx] = 0;
+    this.fatigueTimer[idx] = 0;
+    this.stamina[idx] = 1.0;
     this.actionState[idx] = 0.0;
 
     const myTeam = this.teamArray[idx];
@@ -706,18 +892,26 @@ export class KaratekaCrowd {
       const dx = this.posX[j] - x;
       const dz = this.posZ[j] - z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 1.75 && dist > 0.001) {
+      if (dist < 1.9 && dist > 0.001) {
         if (this.teamArray[j] !== myTeam) {
-          const push = (1 - dist / 1.75) * 3.1;
+          const push = (1 - dist / 1.9) * 3.1;
           this.velX[j] += (dx / dist) * push;
           this.velZ[j] += (dz / dist) * push;
           if (this.hopY[j] === 0) {
-            this.hopVel[j] = 1.5 + (1 - dist / 1.75) * 0.9;
+            this.hopVel[j] = 1.5 + (1 - dist / 1.9) * 0.9;
+          }
+          // Close enemies get knocked back (#6 Golpeado), slightly farther ones gasp (#5 Sorpresa)!
+          if (dist < 1.15) {
+            this.hurtTimer[j] = 0.85;
+          } else {
+            this.shockTimer[j] = 0.75;
           }
         } else {
-          // Instant relief for nearby allies you just reinforced!
+          // Instant relief + joyful cheer for nearby allies you just reinforced!
           this.pressure[j] = 0;
+          this.defeatTimer[j] = 0;
           this.convertCooldown[j] = Math.max(this.convertCooldown[j], 1.5);
+          this.celebrateUnitTimer[j] = 0.9;
         }
       }
     }
@@ -828,7 +1022,7 @@ export class KaratekaCrowd {
         const agent = candidates[k];
         this.teamArray[agent] = toTeam;
         this.displayTeam[agent] = toTeam;
-        this.lookArray[agent * 2] = toTeam;
+        this.lookArray[agent * 3] = toTeam;
       }
       this.lookAttr.needsUpdate = true;
     }
@@ -838,13 +1032,14 @@ export class KaratekaCrowd {
       this.hopVel[j] = 1.5 + Math.random() * 1.1;
     }
 
-    // Chosen fighter leaps into action with a brief hero spark
+    // Chosen fighter leaps into action with a joyful spark!
     this.hopVel[idx] = 2.8;
     this.heroTimer[idx] = 2.6;
     this.convertCooldown[idx] = 3.0;
 
     const other = idx === 0 ? 1 : 0;
     this.hopVel[other] = 1.6;
+    this.shockTimer[other] = 0.55;
 
     // Immediately broadcast the randomized starting balance so the top bar reflects it!
     this.lastReportedRed = -1;
@@ -964,18 +1159,19 @@ export class KaratekaCrowd {
     this.elapsedTime += delta;
     this.shaderUniforms.uTime.value = this.elapsedTime;
 
-    // Intro 1v1 standoff: everyone waits calmly until the user picks Red (0) or Blue (1)!
+    // Intro 1v1 standoff: featured Red (0) & Blue (1) hold low Focused (#2) stance waiting for pick!
     if (this.mode === 'INTRO_PICK') {
       for (let i = 0; i < this.count; i++) {
-        this.phase[i] += delta * (i < 2 ? 4.2 : 2.0);
+        this.phase[i] += delta * (i < 2 ? 3.2 : 1.0);
         const base4 = i * 4;
         this.animArray[base4] = this.phase[i];
-        // Subtle expectant bounce on the two featured Red vs Blue fighters!
-        this.animArray[base4 + 1] = i < 2 ? 0.16 : 0;
-        this.animArray[base4 + 2] = 0;
+        this.animArray[base4 + 1] = 0;
+        this.animArray[base4 + 2] = i < 2 ? 6.0 : 0.0; // Pose 6 = Concentrado
         this.animArray[base4 + 3] = 0;
-        this.lookArray[i * 2] = this.displayTeam[i];
-        this.lookArray[i * 2 + 1] = 0;
+        const base3 = i * 3;
+        this.lookArray[base3] = this.displayTeam[i];
+        this.lookArray[base3 + 1] = 0;
+        this.lookArray[base3 + 2] = i < 2 ? 1.0 : 0.0; // Face #2 (index 1) = Concentrado
       }
       this.animAttr.needsUpdate = true;
       this.lookAttr.needsUpdate = true;
@@ -1069,8 +1265,23 @@ export class KaratekaCrowd {
         this.convertCooldown[i] = Math.max(0, this.convertCooldown[i] - delta);
       }
       if (this.heroTimer[i] > 0) {
+        const prevHero = this.heroTimer[i];
         this.heroTimer[i] = Math.max(0, this.heroTimer[i] - delta);
+        // Right after Champion burst ends, catch a quick breath (#14 Agotado)!
+        if (prevHero > 0 && this.heroTimer[i] === 0 && !isVictoryMode) {
+          this.fatigueTimer[i] = 1.35;
+        }
       }
+      if (this.hurtTimer[i] > 0) this.hurtTimer[i] = Math.max(0, this.hurtTimer[i] - delta);
+      if (this.shockTimer[i] > 0) this.shockTimer[i] = Math.max(0, this.shockTimer[i] - delta);
+      if (this.defeatTimer[i] > 0) this.defeatTimer[i] = Math.max(0, this.defeatTimer[i] - delta);
+      if (this.celebrateUnitTimer[i] > 0) {
+        this.celebrateUnitTimer[i] = Math.max(0, this.celebrateUnitTimer[i] - delta);
+      }
+      if (this.blockTimer[i] > 0) this.blockTimer[i] = Math.max(0, this.blockTimer[i] - delta);
+      if (this.fatigueTimer[i] > 0) this.fatigueTimer[i] = Math.max(0, this.fatigueTimer[i] - delta);
+      if (this.tauntTimer[i] > 0) this.tauntTimer[i] = Math.max(0, this.tauntTimer[i] - delta);
+      if (this.dashTimer[i] > 0) this.dashTimer[i] = Math.max(0, this.dashTimer[i] - delta);
 
       // Smoothly morph displayed Red/Blue color on GPU
       this.displayTeam[i] = THREE.MathUtils.lerp(
@@ -1079,7 +1290,7 @@ export class KaratekaCrowd {
         morphT,
       );
 
-      // --- 1. GRABBED KARATEKA (RESCUED + CALM PENDULUM DRAG INERTIA) ---
+      // --- 1. GRABBED KARATEKA (RESCUED + SHOCKED #5 FACE + PENDULUM DRAG INERTIA) ---
       if (i === this.grabbedIndex) {
         this.pressure[i] = 0;
         const followT = 1 - Math.exp(-36 * delta);
@@ -1094,14 +1305,12 @@ export class KaratekaCrowd {
         this.velX[i] = THREE.MathUtils.lerp(this.velX[i], instVx, velSmooth);
         this.velZ[i] = THREE.MathUtils.lerp(this.velZ[i], instVz, velSmooth);
 
-        const targetSurfaceY = this.grabHoverCabin >= 0
-          ? this.grabTargetY - 0.35
-          : this.grabTargetY - GRAB_LIFT_Y;
-        const targetHop = this.grabHoverCabin >= 0 ? 0.35 : GRAB_LIFT_Y;
+        const targetSurfaceY = this.grabTargetY - GRAB_LIFT_Y;
         this.posY[i] = THREE.MathUtils.lerp(this.posY[i], targetSurfaceY, followT);
-        this.hopY[i] = THREE.MathUtils.lerp(this.hopY[i], targetHop, followT);
+        this.hopY[i] = THREE.MathUtils.lerp(this.hopY[i], GRAB_LIFT_Y, followT);
         this.hopVel[i] = 0;
         this.actionState[i] = 3.0;
+        this.faceIndex[i] = 4; // Face #5 (index 4): Sorpresa / Shock!
 
         const h = this.heading[i];
         const sinH = Math.sin(h);
@@ -1115,15 +1324,17 @@ export class KaratekaCrowd {
         const base4 = i * 4;
         this.animArray[base4] = pitchTilt;
         this.animArray[base4 + 1] = rollTilt;
-        this.animArray[base4 + 2] = this.actionState[i];
+        this.animArray[base4 + 2] = 3.0;
         this.animArray[base4 + 3] = this.hopY[i];
 
-        this.lookArray[i * 2] = this.displayTeam[i];
-        this.lookArray[i * 2 + 1] = 0;
+        const base3 = i * 3;
+        this.lookArray[base3] = this.displayTeam[i];
+        this.lookArray[base3 + 1] = 0;
+        this.lookArray[base3 + 2] = 4.0;
         continue;
       }
 
-      // --- 2. WHEEL OF VENICE RIDERS (SAFE REINFORCEMENTS CAROUSEL) ---
+      // --- 2. WHEEL OF VENICE RIDERS (UNUSED, KEPT SAFE) ---
       if (this.wheelCabin[i] >= 0 && this.wheel) {
         this.pressure[i] = 0;
         this.wheel.getCabinPerchWorldPosition(this.wheelCabin[i], this._cabinPos);
@@ -1132,31 +1343,16 @@ export class KaratekaCrowd {
         this.posZ[i] = this._cabinPos.z;
         this.phase[i] += delta * 6.0;
 
-        if (this.celebrateTimer > 0) {
-          this.actionState[i] = 4.0;
-        } else {
-          const targetAct = this.fightStyle[i] === 1 ? 2.0 : 1.0;
-          this.actionState[i] = THREE.MathUtils.lerp(
-            this.actionState[i],
-            targetAct,
-            1 - Math.exp(-10 * delta),
-          );
-        }
-
-        if (this.hopY[i] > 0 || this.hopVel[i] > 0) {
-          this.hopVel[i] -= 16.5 * delta;
-          this.hopY[i] = Math.max(0, this.hopY[i] + this.hopVel[i] * delta);
-          if (this.hopY[i] === 0) this.hopVel[i] = 0;
-        }
-
         const base4 = i * 4;
         this.animArray[base4] = this.phase[i];
         this.animArray[base4 + 1] = 0;
-        this.animArray[base4 + 2] = this.actionState[i];
+        this.animArray[base4 + 2] = 0;
         this.animArray[base4 + 3] = this.hopY[i];
 
-        this.lookArray[i * 2] = this.displayTeam[i];
-        this.lookArray[i * 2 + 1] = 0;
+        const base3 = i * 3;
+        this.lookArray[base3] = this.displayTeam[i];
+        this.lookArray[base3 + 1] = 0;
+        this.lookArray[base3 + 2] = 0;
         continue;
       }
 
@@ -1263,6 +1459,17 @@ export class KaratekaCrowd {
             this.pressure[i] = 0;
             this.convertCooldown[i] = 2.4;
             this.hopVel[i] = 2.65;
+            // Converted fighter drops to knees briefly (#8 Derrotado / Triste) before fighting for new team!
+            this.defeatTimer[i] = 1.15;
+            this.hurtTimer[i] = 0;
+            this.fatigueTimer[i] = 0;
+            // Nearby triumphant allies cheer (#9 Victoria / Celebración)!
+            if (nearestEnemy !== -1 && this.teamArray[nearestEnemy] === newTeam) {
+              this.celebrateUnitTimer[nearestEnemy] = 1.1;
+              if (this.hopY[nearestEnemy] === 0) {
+                this.hopVel[nearestEnemy] = 2.2;
+              }
+            }
             this.callbacks.onConvert?.(x, y, z, newTeam > 0.5);
           }
         } else if (this.pressure[i] > 0) {
@@ -1278,17 +1485,22 @@ export class KaratekaCrowd {
         this.mode === 'VICTORY_BOW_SIDE' ||
         this.mode === 'VICTORY_CHEER';
 
+      // Default pose & face for this frame: #1 Reposo / Neutral (pose 0, face 0)
+      let poseId = 0;
+      let faceIdx = 0;
+
       if (this.mode === 'VICTORY_FORM') {
-        // All 100 winners stop fighting and trot smoothly into crisp 5x20 formation!
+        // All 100 winners stop fighting and dash (#15 Esquive / Rapidez) into crisp 5x20 formation!
         const dx = this.formTargetX[i] - x;
         const dz = this.formTargetZ[i] - z;
         const dist = Math.hypot(dx, dz);
         maxSpeed = 6.8;
-        targetAction = 0.0;
         if (dist > 0.14) {
           const pull = Math.min(dist * 9.5, 16.0);
           steerX += (dx / dist) * pull;
           steerZ += (dz / dist) * pull;
+          poseId = 15;
+          faceIdx = 14; // #15 Esquive / Rapidez
         } else {
           x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-12 * delta));
           z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-12 * delta));
@@ -1300,9 +1512,11 @@ export class KaratekaCrowd {
             FRONT_HEADING,
             1 - Math.exp(-12 * delta),
           );
+          poseId = 0;
+          faceIdx = 0; // #1 Reposo / Neutral ready for Rei bow
         }
       } else if (this.mode === 'VICTORY_BOW_FRONT') {
-        // Phase 2: Synchronized bow to the front!
+        // Phase 2: Synchronized bow to the front (#10 Saludo / Respeto)!
         x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-12 * delta));
         z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-12 * delta));
         y = THREE.MathUtils.lerp(y, getSurfaceHeight(x, z), 1 - Math.exp(-12 * delta));
@@ -1314,10 +1528,10 @@ export class KaratekaCrowd {
           FRONT_HEADING,
           1 - Math.exp(-14 * delta),
         );
-        targetAction = 4.0;
-        this.actionState[i] = 4.0;
+        poseId = 4;
+        faceIdx = 9; // #10 Saludo / Respeto
       } else if (this.mode === 'VICTORY_BOW_SIDE') {
-        // Phase 3: Crisp 90-degree turn and synchronized bow to the side!
+        // Phase 3: Crisp 90-degree turn and synchronized bow to the side (#10 Saludo / Respeto)!
         x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-12 * delta));
         z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-12 * delta));
         y = THREE.MathUtils.lerp(y, getSurfaceHeight(x, z), 1 - Math.exp(-12 * delta));
@@ -1329,10 +1543,10 @@ export class KaratekaCrowd {
           SIDE_HEADING,
           1 - Math.exp(-14 * delta),
         );
-        targetAction = 4.0;
-        this.actionState[i] = 4.0;
+        poseId = 4;
+        faceIdx = 9; // #10 Saludo / Respeto
       } else if (this.mode === 'VICTORY_CHEER') {
-        // Phase 4: Turn front, raise both arms in V, and jump for joy under the SUPER TADA!
+        // Phase 4: Turn front, raise both arms in V, and jump for joy (#9 Victoria / Celebración)!
         x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-12 * delta));
         z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-12 * delta));
         y = THREE.MathUtils.lerp(y, getSurfaceHeight(x, z), 1 - Math.exp(-12 * delta));
@@ -1344,8 +1558,8 @@ export class KaratekaCrowd {
           FRONT_HEADING,
           1 - Math.exp(-14 * delta),
         );
-        targetAction = 5.0;
-        this.actionState[i] = 5.0;
+        poseId = 5;
+        faceIdx = 8; // #9 Victoria / Celebración
         if (this.hopY[i] === 0 && Math.random() < delta * 2.4) {
           this.hopVel[i] = 2.4 + Math.random() * 1.35;
         }
@@ -1358,6 +1572,8 @@ export class KaratekaCrowd {
           const pull = Math.min(dist * 7.5, 9.5);
           steerX += (dx / dist) * pull;
           steerZ += (dz / dist) * pull;
+          poseId = 0;
+          faceIdx = 1;
         } else {
           vx *= 0.78;
           vz *= 0.78;
@@ -1367,6 +1583,8 @@ export class KaratekaCrowd {
             this.formHeading[i],
             1 - Math.exp(-10 * delta),
           );
+          poseId = 6;
+          faceIdx = 1;
         }
       } else if (this.mode === 'BOW') {
         x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-9 * delta));
@@ -1379,26 +1597,24 @@ export class KaratekaCrowd {
           this.formHeading[i],
           1 - Math.exp(-12 * delta),
         );
-        targetAction = 4.0;
-        this.actionState[i] = 4.0;
+        poseId = 4;
+        faceIdx = 9;
       } else if (this.mode === 'CHARGE') {
         const isAo = myTeam > 0.5;
         maxSpeed = 4.2;
         steerX += (isAo ? -1 : 1) * 9.5;
-      } else if (this.magnetActive && y < 0.7) {
-        const dx = this.magnetPos.x - x;
-        const dz = this.magnetPos.y - z;
-        const dist = Math.hypot(dx, dz) || 0.001;
-        maxSpeed = this.baseSpeed[i] * 2.0;
-        if (dist > 0.75) {
-          steerX += (dx / dist) * 6.5;
-          steerZ += (dz / dist) * 6.5;
-        } else {
-          steerX += (-dz / dist) * 3.0;
-          steerZ += (dx / dist) * 3.0;
-        }
+        poseId = 15;
+        faceIdx = 14;
       } else {
-        if (nearestEnemy !== -1) {
+        // --- ROAM: FULL 16-EXPRESSION SITUATIONAL AI ---
+        const isIncapacitated =
+          this.defeatTimer[i] > 0 ||
+          this.hurtTimer[i] > 0 ||
+          this.shockTimer[i] > 0 ||
+          this.fatigueTimer[i] > 0 ||
+          this.celebrateUnitTimer[i] > 0;
+
+        if (!isIncapacitated && nearestEnemy !== -1) {
           const edx = this.posX[nearestEnemy] - x;
           const edz = this.posZ[nearestEnemy] - z;
           const edist = Math.hypot(edx, edz) || 0.001;
@@ -1423,23 +1639,128 @@ export class KaratekaCrowd {
             vx *= 0.84;
             vz *= 0.84;
 
-            const kickBurst = Math.sin(this.phase[i] * 0.4 + i) > 0.45;
-            targetAction = this.fightStyle[i] === 1 || kickBurst ? 2.0 : 1.0;
+            if (this.blockTimer[i] > 0) {
+              poseId = 13;
+              faceIdx = 12; // #13 Bloqueo / Defensa
+            } else if (this.dashTimer[i] > 0) {
+              poseId = 15;
+              faceIdx = 14; // #15 Esquive / Rapidez
+            } else if (this.tauntTimer[i] > 0) {
+              poseId = 11;
+              faceIdx = 10; // #11 Burla / Provocación
+            } else {
+              const kickBurst = Math.sin(this.phase[i] * 0.4 + i) > 0.45;
+              const isFurious = this.heroTimer[i] > 0 || this.fightStyle[i] === 1 || kickBurst;
+              if (isFurious) {
+                poseId = 2;
+                faceIdx = 3; // #4 Furia / Combate
+              } else {
+                poseId = 1;
+                faceIdx = 2; // #3 Kiai / Ataque
+              }
+            }
 
             this.strikeCooldown[i] -= delta;
             if (this.strikeCooldown[i] <= 0) {
-              this.strikeCooldown[i] = 0.9 + Math.random() * 1.8;
+              this.strikeCooldown[i] = 0.9 + Math.random() * 1.7;
               if (this.hopY[i] === 0) {
                 this.hopVel[i] = 1.45 + Math.random() * 0.7;
               }
-              this.velX[nearestEnemy] += (edx / edist) * 1.4;
-              this.velZ[nearestEnemy] += (edz / edist) * 1.4;
+
+              // Drain stamina slightly on attacks -> occasional #14 Agotado breathing beat!
+              this.stamina[i] -= 0.14;
+              if (this.stamina[i] <= 0 && this.heroTimer[i] <= 0) {
+                this.stamina[i] = 1.0;
+                this.fatigueTimer[i] = 1.35;
+              }
+
+              // React on enemy: Block (#13), Dodge-dash (#15), or Hit-damage (#6)!
+              const roll = Math.random();
+              if (roll < 0.34) {
+                this.blockTimer[nearestEnemy] = 0.65;
+              } else if (roll < 0.62) {
+                this.dashTimer[nearestEnemy] = 0.55;
+                const side = Math.random() < 0.5 ? 1 : -1;
+                this.velX[nearestEnemy] += (-edz / edist) * side * 2.5;
+                this.velZ[nearestEnemy] += (edx / edist) * side * 2.5;
+              } else {
+                this.hurtTimer[nearestEnemy] = 0.52;
+                this.velX[nearestEnemy] += (edx / edist) * 1.5;
+                this.velZ[nearestEnemy] += (edz / edist) * 1.5;
+              }
             }
           } else {
-            maxSpeed = this.baseSpeed[i] * 1.25;
-            steerX += (edx / edist) * 3.8;
-            steerZ += (edz / edist) * 3.8;
+            // Approaching opponent: Focused (#2), Taunting (#11), or Speed Dash (#15)!
+            const speedBoost = this.dashTimer[i] > 0 || edist > 2.4 ? 1.55 : 1.25;
+            maxSpeed = this.baseSpeed[i] * speedBoost;
+            steerX += (edx / edist) * 4.0;
+            steerZ += (edz / edist) * 4.0;
+
+            if (this.dashTimer[i] > 0 || edist > 2.4) {
+              poseId = 15;
+              faceIdx = 14; // #15 Esquive / Rapidez (sprint!)
+            } else if (this.tauntTimer[i] > 0) {
+              vx *= 0.65;
+              vz *= 0.65;
+              lockHeading = true;
+              this.heading[i] = lerpAngle(
+                this.heading[i],
+                Math.atan2(edx, edz),
+                1 - Math.exp(-12 * delta),
+              );
+              poseId = 11;
+              faceIdx = 10; // #11 Burla / Provocación
+            } else {
+              poseId = 6;
+              faceIdx = 1; // #2 Concentrado (postura baja antes de atacar!)
+              if (Math.random() < delta * 0.16) {
+                this.tauntTimer[i] = 1.05;
+              }
+            }
           }
+        } else if (!isIncapacitated) {
+          // No enemy nearby (conquered/peaceful territory): Meditación (#12), Orgulloso (#16), or Neutral (#1)!
+          this.stamina[i] = Math.min(1.0, this.stamina[i] + delta * 0.35);
+          vx *= 0.82;
+          vz *= 0.82;
+          if (this.idleMood[i] === 1) {
+            poseId = 12;
+            faceIdx = 11; // #12 Meditación zen sentado!
+          } else if (this.idleMood[i] === 2) {
+            poseId = 16;
+            faceIdx = 15; // #16 Orgulloso brazos cruzados!
+          } else {
+            poseId = 0;
+            faceIdx = 0; // #1 Reposo / Neutral
+          }
+        } else {
+          // Slow down gently during hit/defeat/fatigue/cheer reaction beats
+          vx *= 0.84;
+          vz *= 0.84;
+        }
+
+        // Priority situational overrides (always clearly visible!)
+        if (this.defeatTimer[i] > 0) {
+          poseId = 10;
+          faceIdx = 7; // #8 Derrotado / Triste (de rodillas cabizbajo!)
+        } else if (this.hurtTimer[i] > 0) {
+          poseId = 8;
+          faceIdx = 5; // #6 Golpeado / Daño (impacto atrás + ojos espiral!)
+        } else if (this.shockTimer[i] > 0) {
+          poseId = 7;
+          faceIdx = 4; // #5 Sorpresa / Shock (sobresalto!)
+        } else if (this.pressure[i] > 0.45) {
+          poseId = 9;
+          faceIdx = 6; // #7 Mareado / Débil (tambaleo + ojos en X + estrellas!)
+        } else if (this.celebrateUnitTimer[i] > 0) {
+          poseId = 5;
+          faceIdx = 8; // #9 Victoria / Celebración!
+        } else if (this.fatigueTimer[i] > 0) {
+          poseId = 14;
+          faceIdx = 13; // #14 Agotado / Cansado (encorvado jadeando!)
+        } else if (this.pressure[i] > 0.16 && this.blockTimer[i] <= 0) {
+          poseId = 13;
+          faceIdx = 12; // #13 Bloqueo / Defensa bajo presión!
         }
 
         // Gentle home-territory pull keeps rooftops, towers, terrace & all plaza corners populated!
@@ -1514,13 +1835,8 @@ export class KaratekaCrowd {
         }
       }
 
-      if (!isStationaryCeremony) {
-        this.actionState[i] = THREE.MathUtils.lerp(
-          this.actionState[i],
-          targetAction,
-          1 - Math.exp(-12 * delta),
-        );
-      }
+      this.actionState[i] = poseId;
+      this.faceIndex[i] = faceIdx;
 
       const finalSpeed = Math.hypot(vx, vz);
       this.phase[i] += delta * (5.2 + finalSpeed * 5.0);
@@ -1541,11 +1857,13 @@ export class KaratekaCrowd {
       this.animArray[base4 + 1] = isBowPose
         ? currentBowDepth
         : Math.min(finalSpeed * 0.72, 1.3);
-      this.animArray[base4 + 2] = this.actionState[i];
+      this.animArray[base4 + 2] = poseId;
       this.animArray[base4 + 3] = this.hopY[i];
 
-      this.lookArray[i * 2] = this.displayTeam[i];
-      this.lookArray[i * 2 + 1] = this.pressure[i];
+      const base3 = i * 3;
+      this.lookArray[base3] = this.displayTeam[i];
+      this.lookArray[base3 + 1] = this.pressure[i];
+      this.lookArray[base3 + 2] = faceIdx;
     }
 
     this.animAttr.needsUpdate = true;
@@ -1591,6 +1909,7 @@ export class KaratekaCrowd {
     this.geometry.dispose();
     this.material.dispose();
     this.depthMaterial.dispose();
+    this.faceTexture?.dispose();
   }
 }
 
