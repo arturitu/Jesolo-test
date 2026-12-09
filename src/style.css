@@ -1,0 +1,204 @@
+:root {
+  --bg: #0e0f11;
+  --surface: rgba(20, 21, 24, 0.72);
+  --surface-hover: rgba(34, 36, 41, 0.86);
+  --surface-active: rgba(212, 163, 89, 0.16);
+  --border: rgba(242, 239, 233, 0.1);
+  --border-active: rgba(212, 163, 89, 0.55);
+  --text-primary: #f2efe9;
+  --text-muted: #98938a;
+  --accent: #d4a359;
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.viewport {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, #1d1f24 0%, #0e0f11 72%);
+}
+
+#webgl-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+#webgl-canvas:active {
+  cursor: grabbing;
+}
+
+.hud-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: max(1rem, env(safe-area-inset-top)) max(1.1rem, env(safe-area-inset-right)) 0
+    max(1.1rem, env(safe-area-inset-left));
+  pointer-events: none;
+  z-index: 10;
+}
+
+.brand h1 {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.subtitle {
+  margin-top: 0.15rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.fps-badge {
+  display: inline-block;
+  padding: 0.32rem 0.6rem;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gesture-hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 4.4rem);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+  z-index: 10;
+}
+
+.gesture-hint.is-hidden {
+  opacity: 0;
+}
+
+.hud-controls {
+  position: fixed;
+  left: 50%;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+  width: min(26rem, calc(100vw - 1.5rem));
+  padding: 0.4rem;
+  border-radius: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  z-index: 10;
+}
+
+.control-btn {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 2.95rem;
+  padding: 0.4rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.14s ease;
+}
+
+.control-btn:hover {
+  background: var(--surface-hover);
+}
+
+.control-btn:active {
+  transform: scale(0.96);
+}
+
+.control-btn.is-active {
+  background: var(--surface-active);
+  border-color: var(--border-active);
+}
+
+.btn-label {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.btn-value {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.control-btn.is-active .btn-value {
+  color: var(--accent);
+}
+
+@media (min-width: 768px) {
+  .hud-top {
+    padding: 1.5rem 1.75rem 0;
+  }
+
+  .brand h1 {
+    font-size: 1.1rem;
+  }
+
+  .hud-controls {
+    bottom: 1.5rem;
+  }
+
+  .gesture-hint {
+    bottom: 5.8rem;
+  }
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0e0f11" />
+    <meta
+      name="description"
+      content="Plantilla base interactiva 3D con Vanilla Three.js y Vite optimizada para móvil y GitHub Pages."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <title>Jesolo 3D — Vanilla Three.js Starter</title>
+  </head>
+  <body>
+    <main class="viewport">
+      <canvas id="webgl-canvas" aria-label="Escena 3D interactiva"></canvas>
+
+      <header class="hud-top">
+        <div class="brand">
+          <h1>Jesolo 3D</h1>
+          <p class="subtitle">Vanilla Three.js · Vite</p>
+        </div>
+
+        <div class="telemetry" aria-live="off">
+          <span id="fps-counter" class="fps-badge">-- FPS</span>
+        </div>
+      </header>
+
+      <p id="gesture-hint" class="gesture-hint">
+        Arrastra para orbitar · Pellizca para zoom · Toca la pieza
+      </p>
+
+      <nav class="hud-controls" aria-label="Controles de escena">
+        <button id="btn-material" type="button" class="control-btn">
+          <span class="btn-label">Material</span>
+          <span id="material-name" class="btn-value">Latón</span>
+        </button>
+
+        <button
+          id="btn-rotate"
+          type="button"
+          class="control-btn is-active"
+          aria-pressed="true"
+        >
+          <span class="btn-label">Órbita</span>
+          <span class="btn-value">Auto</span>
+        </button>
+
+        <button
+          id="btn-wireframe"
+          type="button"
+          class="control-btn"
+          aria-pressed="false"
+        >
+          <span class="btn-label">Malla</span>
+          <span class="btn-value">Wire</span>
+        </button>
+
+        <button id="btn-reset" type="button" class="control-btn">
+          <span class="btn-label">Cámara</span>
+          <span class="btn-value">Reset</span>
+        </button>
+      </nav>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
