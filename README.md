@@ -24,7 +24,7 @@
 Built for **60 FPS on mobile** with zero external 3D models:
 
 - **100 GPU-animated karatekas in 1 draw call:** Single merged `BufferGeometry` + `InstancedMesh`, custom vertex shader (`onBeforeCompile`) and matching `customDepthMaterial` for shadows.
-- **16 expressions & 16 GPU body poses (0 extra draw calls):** A 4×4 RGBA sprite sheet ([`public/faces.png`](public/faces.png)) created with **Gemini** is spherically projected onto each matte head in the fragment shader, synced to 16 live poses (*neutral, focused, kiai, fury, shock, hit, dizzy, defeated, victory, rei bow, taunt, meditation, block, exhausted, dash, proud*).
+- **16 expressions & 16 GPU body poses (0 extra draw calls):** A 4×4 RGBA sprite sheet ([`public/faces.png`](public/faces.png)) generated with **Nano Banana 3** is spherically projected onto each matte head in the fragment shader, synced to 16 live poses (*neutral, focused, kiai, fury, shock, hit, dizzy, defeated, victory, rei bow, taunt, meditation, block, exhausted, dash, proud*).
 - **$O(N)$ spatial hash grid:** Clean 1v1 duel spacing, target spreading, and 2v1 Domino pressure.
 - **Multi-level terrain & 1:1 fingertip grab:** Analytical surface heightmap + 3D raycasting, macro auto-zoom, edge-panning, and pendulum drag inertia.
 - **720-piece instanced confetti pool:** 1 draw call for conversion pops and the multi-cannon victory shower.
@@ -33,7 +33,7 @@ Built for **60 FPS on mobile** with zero external 3D models:
 
 ## Built on a Pixel 6a
 
-Conceived, coded, iterated, and shipped to GitHub Pages **100% from a phone** using **Google Antigravity** (web) and **Gemini** — a personal weekend creative-engineering experiment.
+Conceived, coded, iterated, and shipped to GitHub Pages **100% from a phone** using **Google Antigravity** (web), **Gemini**, and **Nano Banana 3** (for the 4×4 expression sprite sheet) — a personal weekend creative-engineering experiment.
 
 ---
 
