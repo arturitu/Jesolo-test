@@ -1,13 +1,8 @@
 import * as THREE from 'three';
 
 /**
- * Procedural Canvas textures aligned 1:1 with the real Google Maps footprint of
- * Piazza Brescia (Lido di Jesolo) and the clean matte toy aesthetic:
- * - 20 x 15 diorama top map: sandy beach & Adriatic sea strip (far-left),
- *   warm travertine plaza + compass rose, Viale del Bersagliere avenue (east),
- *   rear cross-street (north), front parking bays (south), and baked contact AO.
- * - Slate marble plinth, Palazzo window facades, corrugated silver roof vaults,
- *   mottled olive grass, striped wheel awning, and Palazzo del Turismo sign.
+ * Procedural Canvas textures matched to the exact real Piazza Brescia layout
+ * and clean designer-toy diorama aesthetic (tree-free green lawn zones, crisp Palazzo facades).
  */
 
 function makeCanvas(w, h) {
@@ -30,10 +25,10 @@ function toTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true } = {}) {
 }
 
 /**
- * Maps world (wx in [-10, 10], wz in [-7.5, 7.5]) to 1024x768 canvas coordinates.
+ * Maps world (wx in [-11.2, 11.2], wz in [-8.4, 8.4]) to 1024x768 canvas coordinates.
  */
 function worldToPx(wx, wz, w = 1024, h = 768) {
-  return [((wx + 10) / 20) * w, ((wz + 7.5) / 15) * h];
+  return [((wx + 11.2) / 22.4) * w, ((wz + 8.4) / 16.8) * h];
 }
 
 export function createPlazaTexture() {
@@ -41,13 +36,13 @@ export function createPlazaTexture() {
   const h = 768;
   const { canvas, ctx } = makeCanvas(w, h);
 
-  // 1. Warm travertine / Piazza Brescia paving base
-  ctx.fillStyle = '#e8dfd0';
+  // 1. Clean warm travertine / limestone architectural maquette ground base
+  ctx.fillStyle = '#e8dfd2';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle paving tile variation
-  const cols = 40;
-  const rows = 30;
+  // Subtle architectural tile grid
+  const cols = 44;
+  const rows = 33;
   const tw = w / cols;
   const th = h / rows;
 
@@ -55,16 +50,15 @@ export function createPlazaTexture() {
     for (let c = 0; c < cols; c++) {
       const hash = Math.sin(r * 127.1 + c * 311.7) * 43758.5453;
       const n = (hash - Math.floor(hash)) * 2 - 1;
-      const R = 232 + n * 5;
-      const G = 223 + n * 5;
-      const B = 208 + n * 5;
+      const R = 233 + n * 3.5;
+      const G = 224 + n * 3.5;
+      const B = 211 + n * 3.5;
       ctx.fillStyle = `rgb(${R | 0}, ${G | 0}, ${B | 0})`;
-      ctx.fillRect(c * tw + 0.6, r * th + 0.6, tw - 1.2, th - 1.2);
+      ctx.fillRect(c * tw + 0.5, r * th + 0.5, tw - 1.0, th - 1.0);
     }
   }
 
-  // Subtle stone grout lines in central Piazza Brescia
-  ctx.strokeStyle = 'rgba(138, 125, 108, 0.14)';
+  ctx.strokeStyle = 'rgba(138, 125, 108, 0.1)';
   ctx.lineWidth = 1;
   for (let i = 0; i <= cols; i++) {
     ctx.beginPath();
@@ -79,107 +73,40 @@ export function createPlazaTexture() {
     ctx.stroke();
   }
 
-  // 2. Clean matte green park floor under Parco Pegaso (North, z in [-7.5, -3.95])
-  const [px0, pz0] = worldToPx(-10, -7.5, w, h);
-  const [px1, pz1] = worldToPx(7.35, -3.95, w, h);
-  ctx.fillStyle = '#8aa85d';
-  ctx.fillRect(px0, pz0, px1 - px0, pz1 - pz0);
-
-  // Park dirt footpaths inside Parco Pegaso
-  ctx.strokeStyle = '#d4c9b4';
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.moveTo(...worldToPx(-6.8, -5.6, w, h));
-  ctx.lineTo(...worldToPx(6.8, -5.6, w, h));
-  ctx.stroke();
-
-  // 3. Roads matching Google Maps layout:
+  // 2. Clean perimeter architectural roads (NO cars) matching the maquette render
   const drawRoad = (x1, z1, x2, z2) => {
     const [rx0, rz0] = worldToPx(x1, z1, w, h);
     const [rx1, rz1] = worldToPx(x2, z2, w, h);
-    ctx.fillStyle = '#9aa0a6';
+    ctx.fillStyle = '#c4c7ca';
     ctx.fillRect(rx0, rz0, rx1 - rx0, rz1 - rz0);
     return [rx0, rz0, rx1, rz1];
   };
 
-  // Rear East-West access road behind Palazzo (z in [-3.95, -3.3])
-  const [brx0, brz0, brx1, brz1] = drawRoad(-7.8, -3.95, 9.4, -3.3);
-  ctx.save();
-  ctx.strokeStyle = 'rgba(255, 253, 248, 0.72)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([12, 10]);
-  ctx.beginPath();
-  ctx.moveTo(brx0 + 8, (brz0 + brz1) * 0.5);
-  ctx.lineTo(brx1 - 8, (brz0 + brz1) * 0.5);
-  ctx.stroke();
-  ctx.restore();
+  drawRoad(-10.8, -5.8, 10.6, -4.3); // North cross-street
+  drawRoad(8.8, -8.2, 10.6, 8.2);   // East Viale del Bersagliere
+  drawRoad(-10.8, 6.0, 10.6, 7.6);  // Front esplanade road
+  drawRoad(-10.8, -8.2, -9.2, 7.6); // West outer avenue
 
-  // Viale del Bersagliere (North-South boulevard on far-right edge, x in [7.35, 9.4])
-  const [erx0, erz0, erx1, erz1] = drawRoad(7.35, -7.4, 9.4, 7.2);
-  ctx.fillStyle = '#7b9a4f';
-  const [mx0] = worldToPx(8.22, 0, w, h);
-  const [mx1] = worldToPx(8.52, 0, w, h);
-  ctx.fillRect(mx0, erz0 + 8, mx1 - mx0, erz1 - erz0 - 16);
+  // 3. Smooth matte light-gray concrete courtyard apron on east & rear of Palazzo
+  const [ax0, az0] = worldToPx(3.6, -4.2, w, h);
+  const [ax1, az1] = worldToPx(8.8, 5.9, w, h);
+  ctx.fillStyle = 'rgba(196, 199, 204, 0.58)';
+  ctx.fillRect(ax0, az0, ax1 - ax0, az1 - az0);
 
-  ctx.save();
-  ctx.strokeStyle = 'rgba(255, 253, 248, 0.78)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([10, 9]);
-  const [l1x] = worldToPx(7.78, 0, w, h);
-  const [l2x] = worldToPx(8.96, 0, w, h);
-  ctx.beginPath();
-  ctx.moveTo(l1x, erz0 + 10);
-  ctx.lineTo(l1x, erz1 - 10);
-  ctx.moveTo(l2x, erz0 + 10);
-  ctx.lineTo(l2x, erz1 - 10);
-  ctx.stroke();
-  ctx.restore();
+  // Subtle cream pedestrian walkway linking Grand Staircase to front road
+  const [px0, pz0] = worldToPx(-2.6, 3.6, w, h);
+  const [px1, pz1] = worldToPx(0.8, 6.0, w, h);
+  ctx.fillStyle = '#ede5d7';
+  ctx.fillRect(px0, pz0, px1 - px0, pz1 - pz0);
 
-  // Front promenade road & parking strip (South, z in [5.65, 7.15])
-  const [frx0, frz0, frx1, frz1] = drawRoad(-7.4, 5.65, 9.4, 7.15);
-  // Crisp white parking stall lines along front edge
-  ctx.strokeStyle = 'rgba(255, 253, 248, 0.72)';
-  ctx.lineWidth = 2;
-  const [parkTop] = [worldToPx(0, 5.7, w, h)[1]];
-  const [parkBot] = [worldToPx(0, 6.28, w, h)[1]];
-  for (let wx = -5.4; wx <= 6.2; wx += 0.62) {
-    const [sx] = worldToPx(wx, 0, w, h);
-    ctx.beginPath();
-    ctx.moveTo(sx, parkTop);
-    ctx.lineTo(sx - 6, parkBot);
-    ctx.stroke();
-  }
-  ctx.save();
-  ctx.setLineDash([12, 10]);
-  ctx.beginPath();
-  ctx.moveTo(frx0 + 12, (frz0 + frz1) * 0.5 + 12);
-  ctx.lineTo(frx1 - 12, (frz0 + frz1) * 0.5 + 12);
-  ctx.stroke();
-  ctx.restore();
-
-  // 4. Sandy Jesolo beach & pastel Adriatic Sea along the far-left edge (x in [-10, -7.8])
-  const [bx0, bz0] = worldToPx(-10, -7.5, w, h);
-  const [bx1, bz1] = worldToPx(-8.05, 7.5, w, h);
-  ctx.fillStyle = '#e7d7b9';
-  ctx.fillRect(bx0, bz0, bx1 - bx0, bz1 - bz0);
-
-  const [wx0] = worldToPx(-10, 0, w, h);
-  const [wx1] = worldToPx(-8.65, 0, w, h);
-  const seaGrad = ctx.createLinearGradient(wx0, 0, wx1, 0);
-  seaGrad.addColorStop(0, '#7ebcd1');
-  seaGrad.addColorStop(0.75, '#9ed0de');
-  seaGrad.addColorStop(1, '#dcebe8');
-  ctx.fillStyle = seaGrad;
-  ctx.fillRect(wx0, bz0, wx1 - wx0, bz1 - bz0);
-
-  // 5. Compass Rose engraved cleanly in Piazza Brescia forecourt (left of grand stairs)
-  const [crx, cry] = worldToPx(-1.95, 3.6, w, h);
-  const rad = 24;
+  // 4. Compass Rose engraved in front promenade (bottom of grand staircase)
+  const [crx, cry] = worldToPx(-0.15, 4.75, w, h);
+  const rad = 20;
   ctx.save();
   ctx.translate(crx, cry);
-  ctx.strokeStyle = 'rgba(122, 106, 84, 0.5)';
-  ctx.fillStyle = 'rgba(138, 120, 96, 0.38)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(122, 106, 84, 0.42)';
+  ctx.fillStyle = 'rgba(138, 120, 96, 0.3)';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.arc(0, 0, rad * 0.72, 0, Math.PI * 2);
   ctx.stroke();
@@ -196,17 +123,17 @@ export function createPlazaTexture() {
   }
   ctx.restore();
 
-  // 6. Soft baked contact AO shadows under buildings & Wheel
-  const drawSoftAO = (wx, wz, rw, rh, alpha = 0.24) => {
+  // 5. Soft contact AO under Palazzo & Chibi Wheel
+  const drawSoftAO = (wx, wz, rw, rh, alpha = 0.2) => {
     const [cx, cy] = worldToPx(wx, wz, w, h);
-    const rxPx = (rw / 20) * w;
-    const ryPx = (rh / 15) * h;
+    const rxPx = (rw / 22.4) * w;
+    const ryPx = (rh / 16.8) * h;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(1, ryPx / rxPx);
     const grad = ctx.createRadialGradient(0, 0, rxPx * 0.35, 0, 0, rxPx);
-    grad.addColorStop(0, `rgba(48, 42, 36, ${alpha})`);
-    grad.addColorStop(1, 'rgba(48, 42, 36, 0)');
+    grad.addColorStop(0, `rgba(46, 40, 34, ${alpha})`);
+    grad.addColorStop(1, 'rgba(46, 40, 34, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(0, 0, rxPx, 0, Math.PI * 2);
@@ -214,12 +141,10 @@ export function createPlazaTexture() {
     ctx.restore();
   };
 
-  drawSoftAO(0.45, -1.05, 4.6, 3.4, 0.24); // Palazzo footprint AO
-  drawSoftAO(-5.45, 1.65, 2.3, 1.8, 0.22); // Wheel of Venice base AO
-  drawSoftAO(-3.1, 0.1, 1.6, 1.6, 0.2); // Tropicarium annex AO
+  drawSoftAO(0.65, -0.85, 4.7, 3.3, 0.22); // Palazzo footprint AO
+  drawSoftAO(-7.45, 1.05, 1.6, 1.2, 0.2); // Chibi Wheel base AO
 
-  // Subtle warm stone border around entire slab
-  ctx.strokeStyle = 'rgba(130, 114, 92, 0.24)';
+  ctx.strokeStyle = 'rgba(130, 114, 92, 0.2)';
   ctx.lineWidth = 8;
   ctx.strokeRect(4, 4, w - 8, h - 8);
 
@@ -248,10 +173,10 @@ export function createPalazzoFacadeTexture() {
   const h = 256;
   const { canvas, ctx } = makeCanvas(w, h);
 
-  ctx.fillStyle = '#e7c6ab';
+  ctx.fillStyle = '#e8c8ad';
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = 'rgba(130, 96, 72, 0.24)';
+  ctx.strokeStyle = 'rgba(130, 96, 72, 0.22)';
   ctx.lineWidth = 2;
   for (let x = 0; x <= w; x += 64) {
     ctx.beginPath();
@@ -310,7 +235,7 @@ export function createGrassTexture() {
   ctx.fillStyle = '#7ca34a';
   ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 2000; i++) {
+  for (let i = 0; i < 1800; i++) {
     const x = (Math.sin(i * 78.233) * 43758.5453) % 1;
     const y = (Math.sin(i * 19.191 + 1.7) * 23421.631) % 1;
     const px = Math.abs(x) * 256;
@@ -331,24 +256,46 @@ export function createStripedAwningTexture() {
   const stripes = 12;
   const sw = 256 / stripes;
   for (let i = 0; i < stripes; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#cc3138' : '#faf4e8';
+    ctx.fillStyle = i % 2 === 0 ? '#e2353d' : '#fffaf0';
     ctx.fillRect(i * sw, 0, sw + 1, 128);
   }
   return toTexture(canvas);
 }
 
-export function createPalazzoSignTexture() {
-  const { canvas, ctx } = makeCanvas(512, 96);
-  ctx.fillStyle = '#f6f2ea';
-  ctx.fillRect(0, 0, 512, 96);
-  ctx.strokeStyle = '#6b655c';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(4, 4, 504, 88);
+/**
+ * Top landing compass-rose mosaic tile for the elevated entrance bridge
+ * directly in front of the Palazzo del Turismo doors (visible in the drone photo!).
+ */
+export function createEntranceLandingTexture() {
+  const size = 256;
+  const { canvas, ctx } = makeCanvas(size, size);
+  ctx.fillStyle = '#e7dfd1';
+  ctx.fillRect(0, 0, size, size);
 
-  ctx.fillStyle = '#2d3742';
-  ctx.font = '800 34px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('PALAZZO DEL TURISMO', 256, 50);
+  ctx.strokeStyle = 'rgba(128, 112, 92, 0.35)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(8, 8, size - 16, size - 16);
+
+  // Subtle compass star at the center of the upper staircase landing
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.5);
+  ctx.strokeStyle = 'rgba(105, 92, 76, 0.55)';
+  ctx.fillStyle = 'rgba(120, 105, 86, 0.4)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 52, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let p = 0; p < 8; p++) {
+    const a = (p * Math.PI) / 4;
+    const len = p % 2 === 0 ? 64 : 42;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a - 0.2) * 16, Math.sin(a - 0.2) * 16);
+    ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+    ctx.lineTo(Math.cos(a + 0.2) * 16, Math.sin(a + 0.2) * 16);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
   return toTexture(canvas);
 }

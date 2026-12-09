@@ -15,11 +15,11 @@ export class Atmosphere {
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 4;
-    this.sunLight.shadow.camera.far = 44;
-    this.sunLight.shadow.camera.left = -12.6;
-    this.sunLight.shadow.camera.right = 12.6;
-    this.sunLight.shadow.camera.top = 12.6;
-    this.sunLight.shadow.camera.bottom = -12.6;
+    this.sunLight.shadow.camera.far = 48;
+    this.sunLight.shadow.camera.left = -14.2;
+    this.sunLight.shadow.camera.right = 14.2;
+    this.sunLight.shadow.camera.top = 14.2;
+    this.sunLight.shadow.camera.bottom = -14.2;
     this.sunLight.shadow.bias = -0.00045;
     this.sunLight.shadow.normalBias = 0.022;
     this.scene.add(this.sunLight);

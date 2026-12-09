@@ -6,8 +6,8 @@ import { Atmosphere } from './Atmosphere.js';
 
 // Fixed iconic aerial 3/4 direction matching the real Piazza Brescia maquette reference
 const FIXED_VIEW_DIR = new THREE.Vector3(-0.22, 0.5, 0.84).normalize();
-const BASE_TARGET = new THREE.Vector3(0.15, 0.9, 0.3);
-const INTRO_TARGET = new THREE.Vector3(0, 0.38, 3.55);
+const BASE_TARGET = new THREE.Vector3(0.15, 0.85, 0.35);
+const INTRO_TARGET = new THREE.Vector3(-0.1, 0.38, 4.15);
 
 // Ground-plane pan basis aligned with screen left/right & up/down
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -15,7 +15,7 @@ const CAM_RIGHT = new THREE.Vector3().crossVectors(WORLD_UP, FIXED_VIEW_DIR).nor
 const CAM_FORWARD = new THREE.Vector3(-FIXED_VIEW_DIR.x, 0, -FIXED_VIEW_DIR.z).normalize();
 
 // Full pan limits so macro zoom can reach every playable corner
-const PAN_BOUNDS = { minX: -6.8, maxX: 7.4, minZ: -4.4, maxZ: 5.8 };
+const PAN_BOUNDS = { minX: -8.2, maxX: 8.8, minZ: -4.6, maxZ: 6.2 };
 const GRAB_MACRO_ZOOM = 16.5;
 
 export class Experience {
@@ -156,7 +156,7 @@ export class Experience {
       this.groundPlane,
       this.hitPoint,
     );
-    if (planeHit && Math.abs(planeHit.x) <= 9.4 && Math.abs(planeHit.z) <= 7.2) {
+    if (planeHit && Math.abs(planeHit.x) <= 11.4 && Math.abs(planeHit.z) <= 8.6) {
       return planeHit;
     }
     return null;
@@ -217,7 +217,7 @@ export class Experience {
 
     const isPortrait = this.camera.aspect < 1;
     this.panTarget.copy(BASE_TARGET);
-    this.zoomTarget = isPortrait ? 35.5 : 29.0;
+    this.zoomTarget = isPortrait ? 38.5 : 32.5;
     this.followZoom = isPortrait ? 23.5 : 19.0;
     this.preGrabZoom = this.followZoom;
     this.introZoomOutTimer = 1.35;
@@ -412,7 +412,7 @@ export class Experience {
         );
         if (wheelHits.length > 0) {
           this.diorama.wheel.triggerSpinBoost();
-          this.diorama.spawnRipple(-5.45, 1.65, 2.8, 0xffd57a, 0.25);
+          this.diorama.spawnRipple(-7.45, 1.05, 2.4, 0xffd57a, 0.2);
         }
       }
     };
@@ -450,15 +450,15 @@ export class Experience {
   updateCameraForViewport(applyImmediately = false) {
     const isPortrait = this.camera.aspect < 1;
     this.minZoom = 7.2;
-    this.maxZoom = isPortrait ? 52 : 44;
-    this.followZoom = isPortrait ? 23.5 : 19.0;
+    this.maxZoom = isPortrait ? 58 : 48;
+    this.followZoom = isPortrait ? 24.0 : 19.5;
 
     if (applyImmediately) {
       if (this.crowd.mode === 'INTRO_PICK') {
         this.zoomTarget = isPortrait ? 10.2 : 7.8;
         this.panTarget.copy(INTRO_TARGET);
       } else {
-        this.zoomTarget = isPortrait ? 35.5 : 29.0;
+        this.zoomTarget = isPortrait ? 38.5 : 32.5;
         this.panTarget.copy(BASE_TARGET);
       }
       this.zoomCurrent = this.zoomTarget;
