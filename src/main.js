@@ -11,7 +11,8 @@ const lightNameEl = document.querySelector('#light-name');
 const btnMagnet = document.querySelector('#btn-magnet');
 const magnetNameEl = document.querySelector('#magnet-name');
 const btnHajime = document.querySelector('#btn-hajime');
-const btnReset = document.querySelector('#btn-reset');
+const btnView = document.querySelector('#btn-view');
+const viewNameEl = document.querySelector('#view-name');
 
 let hintDismissed = false;
 const dismissHint = () => {
@@ -28,6 +29,7 @@ const experience = new Experience(canvas, {
 });
 
 lightNameEl.textContent = experience.currentLightLabel;
+viewNameEl.textContent = experience.currentViewLabel;
 
 btnLight.addEventListener('click', () => {
   dismissHint();
@@ -48,9 +50,9 @@ btnHajime.addEventListener('click', () => {
   experience.triggerHajime();
 });
 
-btnReset.addEventListener('click', () => {
+btnView.addEventListener('click', () => {
   dismissHint();
-  experience.resetCamera();
+  viewNameEl.textContent = experience.cycleCameraView();
 });
 
 btnClean.addEventListener('click', () => {

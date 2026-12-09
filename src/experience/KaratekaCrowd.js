@@ -32,7 +32,7 @@ const ZONES = [
   { name: 'west-promenade', minX: -7.8, maxX: -3.2, minZ: -5.4, maxZ: -3.4 },
 ];
 
-export const GRAB_LIFT_Y = 0.72;
+export const GRAB_LIFT_Y = 0.56;
 
 /**
  * Analytical multi-level surface height of the Piazza Brescia maquette at world (x, z).
@@ -464,78 +464,116 @@ export class KaratekaCrowd {
 
   grabKarateka(index) {
     this.grabbedIndex = index;
-    // Pluck cleanly off Ferris wheel or tower if grabbed from there!
     this.wheelCabin[index] = -1;
-    const baseY = this.posY[index];
-    this.grabTargetX = this.posX[index];
-    this.grabTargetZ = this.posZ[index];
-    this.grabTargetY = baseY + GRAB_LIFT_Y;
-    this.posY[index] = baseY;
+    const x = this.posX[index];
+    const z = this.posZ[index];
+    const surfaceY = getSurfaceHeight(x, z);
+    this.posY[index] = surfaceY;
+    this.grabTargetX = x;
+    this.grabTargetZ = z;
+    this.grabTargetY = surfaceY + GRAB_LIFT_Y;
+    this.grabHoverCabin = -1;
     this.hopY[index] = GRAB_LIFT_Y;
     return {
       isAo: this.teamArray[index] > 0.5,
-      liftPlaneY: this.grabTargetY + 0.23,
-      surfaceY: getSurfaceHeight(this.posX[index], this.posZ[index]),
+      x,
+      y: surfaceY,
+      z,
     };
   }
 
-  dragGrabbedKarateka(worldX, worldZ) {
-    if (this.grabbedIndex < 0) return 0;
-    this.grabTargetX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.35, BOUNDS.maxX - 0.35);
-    this.grabTargetZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.35, BOUNDS.maxZ - 0.35);
-    const surfaceUnder = getSurfaceHeight(this.grabTargetX, this.grabTargetZ);
-    // Automatically lift higher if dragging over a tall rooftop or tower!
-    this.grabTargetY = Math.max(this.grabTargetY, surfaceUnder + GRAB_LIFT_Y);
-    return surfaceUnder;
+  /**
+   * Moves the grabbed karateka so it hovers cleanly right above the EXACT (x, z)
+   * landing spot under the user's finger (or snaps onto a passing Ferris wheel gondola).
+   */
+  dragGrabbedKarateka(worldX, worldZ, ray = null) {
+    if (this.grabbedIndex < 0) return { x: 0, y: 0, z: 0, onWheel: false };
+
+    // Check if the user's fingertip ray is pointing directly at a moving Ferris wheel gondola!
+    if (this.wheel && ray) {
+      let bestCabin = -1;
+      let bestRayDist = 0.72;
+      for (let c = 0; c < this.wheel.cabinCount; c++) {
+        this.wheel.getCabinPerchWorldPosition(c, this._cabinPos);
+        ray.closestPointToPoint(this._cabinPos, this._rayPoint);
+        const d = this._rayPoint.distanceTo(this._cabinPos);
+        if (d < bestRayDist) {
+          bestRayDist = d;
+          bestCabin = c;
+        }
+      }
+      if (bestCabin !== -1) {
+        this.wheel.getCabinPerchWorldPosition(bestCabin, this._cabinPos);
+        this.grabHoverCabin = bestCabin;
+        this.grabTargetX = this._cabinPos.x;
+        this.grabTargetZ = this._cabinPos.z;
+        this.grabTargetY = this._cabinPos.y + 0.35;
+        return {
+          x: this._cabinPos.x,
+          y: this._cabinPos.y,
+          z: this._cabinPos.z,
+          onWheel: true,
+        };
+      }
+    }
+
+    this.grabHoverCabin = -1;
+    const clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.35, BOUNDS.maxX - 0.35);
+    const clampedZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.35, BOUNDS.maxZ - 0.35);
+    const surfaceY = getSurfaceHeight(clampedX, clampedZ);
+
+    this.grabTargetX = clampedX;
+    this.grabTargetZ = clampedZ;
+    this.grabTargetY = surfaceY + GRAB_LIFT_Y;
+
+    return {
+      x: clampedX,
+      y: surfaceY,
+      z: clampedZ,
+      onWheel: false,
+    };
   }
 
   releaseGrabbedKarateka() {
     if (this.grabbedIndex < 0) return null;
     const idx = this.grabbedIndex;
+    const hoverCabin = this.grabHoverCabin;
     this.grabbedIndex = -1;
+    this.grabHoverCabin = -1;
 
-    const x = this.posX[idx];
-    const z = this.posZ[idx];
-
-    // Check if dropped right next to a passing Ferris wheel gondola -> hop aboard!
-    if (this.wheel) {
-      const worldY = this.posY[idx] + this.hopY[idx];
-      let bestCabin = -1;
-      let bestDist = 1.25;
-      for (let c = 0; c < this.wheel.cabinCount; c++) {
-        this.wheel.getCabinPerchWorldPosition(c, this._cabinPos);
-        const d = Math.hypot(
-          x - this._cabinPos.x,
-          worldY - this._cabinPos.y,
-          z - this._cabinPos.z,
-        );
-        if (d < bestDist) {
-          bestDist = d;
-          bestCabin = c;
-        }
-      }
-      if (bestCabin !== -1) {
-        this.wheelCabin[idx] = bestCabin;
-        this.zoneIdx[idx] = -1;
-        this.hopY[idx] = 0;
-        this.hopVel[idx] = 0;
-        return {
-          x: this._cabinPos.x,
-          y: this._cabinPos.y,
-          z: this._cabinPos.z,
-          isAo: this.teamArray[idx] > 0.5,
-        };
-      }
+    // Snap directly onto the hovered Ferris wheel gondola!
+    if (hoverCabin >= 0 && this.wheel) {
+      this.wheel.getCabinPerchWorldPosition(hoverCabin, this._cabinPos);
+      this.wheelCabin[idx] = hoverCabin;
+      this.zoneIdx[idx] = -1;
+      this.posX[idx] = this._cabinPos.x;
+      this.posY[idx] = this._cabinPos.y;
+      this.posZ[idx] = this._cabinPos.z;
+      this.hopY[idx] = 0;
+      this.hopVel[idx] = 0;
+      return {
+        x: this._cabinPos.x,
+        y: this._cabinPos.y,
+        z: this._cabinPos.z,
+        isAo: this.teamArray[idx] > 0.5,
+      };
     }
 
-    // Otherwise drop smoothly onto whatever surface is directly underneath (rooftop, tower, terrace, stairs, or plaza!)
+    // Land at the EXACT (grabTargetX, grabTargetZ) under the user's finger!
+    const x = this.grabTargetX;
+    const z = this.grabTargetZ;
     const landingY = getSurfaceHeight(x, z);
     const currentWorldY = this.posY[idx] + this.hopY[idx];
+
+    this.posX[idx] = x;
+    this.posZ[idx] = z;
     this.posY[idx] = landingY;
     this.hopY[idx] = Math.max(0, currentWorldY - landingY);
-    this.hopVel[idx] = 0.4;
+    this.hopVel[idx] = 0.25;
+    this.velX[idx] = 0;
+    this.velZ[idx] = 0;
 
-    // Assign them to the nearest zone or tower where they landed so they keep fighting there!
+    // Assign them to the exact tower or zone where they landed
     let assignedTower = false;
     for (let t = 0; t < TOWERS.length; t++) {
       const tw = TOWERS[t];
@@ -712,7 +750,11 @@ export class KaratekaCrowd {
         this.velX[i] = (this.posX[i] - prevX) / Math.max(delta, 0.001);
         this.velZ[i] = (this.posZ[i] - prevZ) / Math.max(delta, 0.001);
 
-        const targetHop = Math.max(0.2, this.grabTargetY - this.posY[i]);
+        const targetSurfaceY = this.grabHoverCabin >= 0
+          ? this.grabTargetY - 0.35
+          : this.grabTargetY - GRAB_LIFT_Y;
+        const targetHop = this.grabHoverCabin >= 0 ? 0.35 : GRAB_LIFT_Y;
+        this.posY[i] = THREE.MathUtils.lerp(this.posY[i], targetSurfaceY, followT);
         this.hopY[i] = THREE.MathUtils.lerp(this.hopY[i], targetHop, followT);
         this.hopVel[i] = 0;
         this.actionState[i] = THREE.MathUtils.lerp(

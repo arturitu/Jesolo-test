@@ -24,6 +24,9 @@ export class JesoloDiorama {
     this.buildMediterraneanWoods();
     this.buildStreetlamps();
     this.buildTactileIndicators();
+
+    // Exact solid surfaces used for fingertip landing raycasting (excludes invisible hitMesh, trees & ripples)
+    this.landingTargets = [this.groundMesh, this.palazzo.group];
   }
 
   track(resource) {
