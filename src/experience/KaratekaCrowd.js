@@ -150,21 +150,20 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
   float leftPunch  = max(0.0, punchWave) * punchFactor;
   float rightPunch = max(0.0, -punchWave) * punchFactor;
   float kickWave   = max(0.0, sin(phase * 1.9)) * kickFactor;
-  float wiggle     = sin(phase * 3.2) * grabFactor;
 
   float angleX = 0.0;
   float angleZ = 0.0;
 
   if (aPartId > 1.8 && aPartId < 2.7) {
-    angleX = legSwing - fightFactor * 0.22 + wiggle * 0.72;
+    angleX = legSwing - fightFactor * 0.22;
   } else if (aPartId > 2.8 && aPartId < 3.7) {
-    angleX = -legSwing + fightFactor * 0.18 - kickWave * 1.5 - wiggle * 0.72;
+    angleX = -legSwing + fightFactor * 0.18 - kickWave * 1.5;
   } else if (aPartId > 3.8 && aPartId < 4.7) {
-    angleX = armSwing - fightFactor * 0.85 - leftPunch * 0.88 - grabFactor * 1.1;
-    angleZ = -fightFactor * 0.16 - grabFactor * (0.45 + wiggle * 0.35);
+    angleX = armSwing - fightFactor * 0.85 - leftPunch * 0.88;
+    angleZ = -fightFactor * 0.16;
   } else if (aPartId > 4.8 && aPartId < 5.7) {
-    angleX = -armSwing - fightFactor * 0.85 - rightPunch * 0.92 - grabFactor * 1.1;
-    angleZ = fightFactor * 0.16 + grabFactor * (0.45 - wiggle * 0.35);
+    angleX = -armSwing - fightFactor * 0.85 - rightPunch * 0.92;
+    angleZ = fightFactor * 0.16;
   }
 
   if (abs(angleX) > 0.001) {
@@ -193,9 +192,18 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
     transformed = fp + vec3(0.0, 0.12, 0.0);
   }
 
+  // Calm held posture with physical pendulum inertia pivoted at the sphere head (y = 0.365)
+  // When grabFactor > 0, anim.x holds local pitch tilt and anim.y holds local roll tilt!
+  if (grabFactor > 0.001) {
+    vec3 gp = transformed - vec3(0.0, 0.365, 0.0);
+    gp.yz = rot2(gp.yz, anim.x * grabFactor);
+    gp.xy = rot2(gp.xy, anim.y * grabFactor);
+    transformed = gp + vec3(0.0, 0.365, 0.0);
+  }
+
   float walkBounce = abs(sin(phase)) * 0.048 * walkAmp * walkMask;
   float fightBounce = abs(sin(phase * 1.9)) * 0.038 * fightFactor;
-  float waddle = sin(phase) * 0.09 * walkAmp * walkMask + wiggle * 0.14;
+  float waddle = sin(phase) * 0.09 * walkAmp * walkMask;
   transformed.xy = rot2(transformed.xy, waddle);
   transformed.y += walkBounce + fightBounce + hop;
 `;
@@ -221,9 +229,9 @@ export class KaratekaCrowd {
     // Ultra-matte soft clay / vinyl designer-toy finish
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.95,
+      roughness: 0.94,
       metalness: 0.0,
-      envMapIntensity: 0.18,
+      envMapIntensity: 0.16,
     });
 
     this.material.onBeforeCompile = (shader) => {
@@ -237,36 +245,18 @@ export class KaratekaCrowd {
           attribute vec2 aLook;
           attribute vec4 aAnim;
           ${SHADER_HELPERS}
-
-          vec3 sampleCapsuleTone(float t) {
-            vec3 s0 = vec3(0.95, 0.85, 0.76);
-            vec3 s1 = vec3(0.89, 0.74, 0.61);
-            vec3 s2 = vec3(0.79, 0.60, 0.45);
-            vec3 s3 = vec3(0.65, 0.45, 0.31);
-            vec3 s4 = vec3(0.49, 0.31, 0.21);
-            vec3 s5 = vec3(0.34, 0.21, 0.15);
-            float u = clamp(t, 0.0, 1.0) * 5.0;
-            if (u < 1.0) return mix(s0, s1, u);
-            if (u < 2.0) return mix(s1, s2, u - 1.0);
-            if (u < 3.0) return mix(s2, s3, u - 2.0);
-            if (u < 4.0) return mix(s3, s4, u - 3.0);
-            return mix(s4, s5, u - 4.0);
-          }
           `,
         )
         .replace(
           '#include <color_vertex>',
           /* glsl */ `
           #include <color_vertex>
+          // Tint perfect sphere head, obi belt (1.0) and WKF mitts (4.5, 5.5) with Aka Red or Ao Blue
           bool isTeamPart = (abs(aPartId - 1.0) < 0.12) || (abs(aPartId - 4.5) < 0.12) || (abs(aPartId - 5.5) < 0.12);
-          bool isCapsulePart = (abs(aPartId - 0.5) < 0.12) || (abs(aPartId - 2.5) < 0.12) || (abs(aPartId - 3.5) < 0.12);
-
           if (isTeamPart) {
-            vec3 akaRed = vec3(0.88, 0.18, 0.20);
-            vec3 aoBlue = vec3(0.14, 0.42, 0.90);
+            vec3 akaRed = vec3(0.88, 0.19, 0.22);
+            vec3 aoBlue = vec3(0.15, 0.43, 0.90);
             vColor.rgb = mix(akaRed, aoBlue, aLook.x);
-          } else if (isCapsulePart) {
-            vColor.rgb = sampleCapsuleTone(aLook.y);
           }
           `,
         )
@@ -740,15 +730,20 @@ export class KaratekaCrowd {
     const seekDistSq = 3.4 * 3.4;
 
     for (let i = 0; i < this.count; i++) {
-      // --- 1. GRABBED KARATEKA (1:1 GLUED TO USER'S FINGERTIP) ---
+      // --- 1. GRABBED KARATEKA (CALM POSTURE + SMOOTH PENDULUM DRAG INERTIA) ---
       if (i === this.grabbedIndex) {
-        const followT = 1 - Math.exp(-38 * delta);
+        const followT = 1 - Math.exp(-36 * delta);
         const prevX = this.posX[i];
         const prevZ = this.posZ[i];
         this.posX[i] = THREE.MathUtils.lerp(this.posX[i], this.grabTargetX, followT);
         this.posZ[i] = THREE.MathUtils.lerp(this.posZ[i], this.grabTargetZ, followT);
-        this.velX[i] = (this.posX[i] - prevX) / Math.max(delta, 0.001);
-        this.velZ[i] = (this.posZ[i] - prevZ) / Math.max(delta, 0.001);
+
+        // Smooth world drag velocity for subtle pendulum lag (feet trail behind drag direction)
+        const instVx = (this.posX[i] - prevX) / Math.max(delta, 0.001);
+        const instVz = (this.posZ[i] - prevZ) / Math.max(delta, 0.001);
+        const velSmooth = 1 - Math.exp(-10 * delta);
+        this.velX[i] = THREE.MathUtils.lerp(this.velX[i], instVx, velSmooth);
+        this.velZ[i] = THREE.MathUtils.lerp(this.velZ[i], instVz, velSmooth);
 
         const targetSurfaceY = this.grabHoverCabin >= 0
           ? this.grabTargetY - 0.35
@@ -760,19 +755,25 @@ export class KaratekaCrowd {
         this.actionState[i] = THREE.MathUtils.lerp(
           this.actionState[i],
           4.0,
-          1 - Math.exp(-16 * delta),
+          1 - Math.exp(-18 * delta),
         );
-        this.phase[i] += delta * 14.0;
 
-        const dragSpeed = Math.hypot(this.velX[i], this.velZ[i]);
-        if (dragSpeed > 0.35) {
-          const dragDir = Math.atan2(this.velX[i], this.velZ[i]);
-          this.heading[i] = lerpAngle(this.heading[i], dragDir, 1 - Math.exp(-10 * delta));
-        }
+        // Project world velocity into karateka's local axes so pendulum trails accurately from any angle
+        const h = this.heading[i];
+        const sinH = Math.sin(h);
+        const cosH = Math.cos(h);
+        const localFwd = this.velX[i] * sinH + this.velZ[i] * cosH;
+        const localRight = this.velX[i] * cosH - this.velZ[i] * sinH;
+
+        // Feet sit at gp.y < 0 relative to head pivot:
+        // moving +localFwd -> feet trail -Z -> positive pitch angle (+rot2 on yz sends -Y to -Z!)
+        // moving +localRight -> feet trail -X -> negative roll angle (-rot2 on xy sends -Y to -X!)
+        const pitchTilt = THREE.MathUtils.clamp(localFwd * 0.075, -0.42, 0.42);
+        const rollTilt = THREE.MathUtils.clamp(-localRight * 0.075, -0.42, 0.42);
 
         const base4 = i * 4;
-        this.animArray[base4] = this.phase[i];
-        this.animArray[base4 + 1] = 0;
+        this.animArray[base4] = pitchTilt;
+        this.animArray[base4 + 1] = rollTilt;
         this.animArray[base4 + 2] = this.actionState[i];
         this.animArray[base4 + 3] = this.hopY[i];
         continue;

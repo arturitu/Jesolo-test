@@ -2,17 +2,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
- * Builds a single merged BufferGeometry for a minimalist matte chibi karateka:
- * - Silky-smooth rounded capsule head (smooth normals preserved BEFORE toNonIndexed!)
- * - Zero eyes, zero hair, zero headband — pure tactile designer vinyl-toy aesthetic
- * - Inclusive randomized smooth warm/clay skin tones per instance (head + feet)
- * - Matte white karategi + prominent Aka (Red) / Ao (Blue) obi belt & WKF mitts
+ * Builds a single merged BufferGeometry for a minimalist designer-toy matte chibi karateka:
+ * - Mathematically PERFECT smooth sphere head colored Aka Red or Ao Blue (no skin color, no eyes, no hair)
+ * - Crisp matte chalk-white karategi + clean white rounded feet
+ * - Matching Aka Red / Ao Blue obi belt (with knot & tails) and WKF mitts
+ * - Smooth vertex normals preserved BEFORE toNonIndexed() so spheres & cylinders stay silky smooth
  */
 export function createKaratekaGeometry() {
   const parts = [];
 
   const addPart = (rawGeometry, hexColor, partId, pivot, transformFn) => {
-    // Apply transforms while still indexed so smooth vertex normals are preserved!
     if (transformFn) {
       transformFn(rawGeometry);
     }
@@ -21,7 +20,7 @@ export function createKaratekaGeometry() {
       rawGeometry.computeVertexNormals();
     }
 
-    // Convert to non-indexed WITHOUT recomputing normals (keeps spheres/capsules silky smooth!)
+    // Keep smooth indexed normals intact when converting to non-indexed
     const geom = rawGeometry.index
       ? rawGeometry.toNonIndexed()
       : rawGeometry.clone();
@@ -54,11 +53,12 @@ export function createKaratekaGeometry() {
     parts.push(geom);
   };
 
-  const GI_WHITE = 0xfaf7f0;
-  const GI_LAPEL = 0xe9e3d7;
-  const SHADER_TINT = 0xffffff;
+  const GI_WHITE = 0xfaf7f1;
+  const GI_LAPEL = 0xe8e2d6;
+  const FOOT_IVORY = 0xf0ebe0;
+  const TEAM_TINT = 0xffffff; // Multiplied by Aka Red or Ao Blue in GPU shader
 
-  // --- CHUBBY CHIBI LEGS + SMOOTH ROUND FEET (hip pivot y = 0.115) ---
+  // --- CHUBBY CHIBI LEGS + CLEAN ROUNDED FEET (hip pivot y = 0.115) ---
   addPart(
     new THREE.CylinderGeometry(0.045, 0.041, 0.095, 10),
     GI_WHITE,
@@ -68,8 +68,8 @@ export function createKaratekaGeometry() {
   );
   addPart(
     new THREE.SphereGeometry(0.036, 10, 8),
-    SHADER_TINT,
-    2.5,
+    FOOT_IVORY,
+    2.0,
     [-0.052, 0.115, 0],
     (g) => {
       g.scale(1.0, 0.72, 1.24);
@@ -86,8 +86,8 @@ export function createKaratekaGeometry() {
   );
   addPart(
     new THREE.SphereGeometry(0.036, 10, 8),
-    SHADER_TINT,
-    3.5,
+    FOOT_IVORY,
+    3.0,
     [0.052, 0.115, 0],
     (g) => {
       g.scale(1.0, 0.72, 1.24);
@@ -120,7 +120,7 @@ export function createKaratekaGeometry() {
   // --- PROMINENT OBI BELT + KNOT + TAILS (Aka Red / Ao Blue) ---
   addPart(
     new THREE.CylinderGeometry(0.116, 0.119, 0.048, 12),
-    SHADER_TINT,
+    TEAM_TINT,
     1.0,
     [0, 0.12, 0],
     (g) => {
@@ -130,14 +130,14 @@ export function createKaratekaGeometry() {
   );
   addPart(
     new THREE.BoxGeometry(0.046, 0.038, 0.036),
-    SHADER_TINT,
+    TEAM_TINT,
     1.0,
     [0, 0.12, 0],
     (g) => g.translate(0, 0.156, 0.102),
   );
   addPart(
     new THREE.BoxGeometry(0.024, 0.068, 0.018),
-    SHADER_TINT,
+    TEAM_TINT,
     1.0,
     [0, 0.12, 0],
     (g) => {
@@ -147,7 +147,7 @@ export function createKaratekaGeometry() {
   );
   addPart(
     new THREE.BoxGeometry(0.024, 0.068, 0.018),
-    SHADER_TINT,
+    TEAM_TINT,
     1.0,
     [0, 0.12, 0],
     (g) => {
@@ -156,16 +156,13 @@ export function createKaratekaGeometry() {
     },
   );
 
-  // --- SILKY-SMOOTH CHIBI CAPSULE HEAD (high smooth segments, zero facets!) ---
+  // --- PERFECT SMOOTH MATTE SPHERE HEAD (Aka Red or Ao Blue, zero scaling distortion!) ---
   addPart(
-    new THREE.CapsuleGeometry(0.112, 0.034, 10, 20),
-    SHADER_TINT,
-    0.5,
+    new THREE.SphereGeometry(0.114, 24, 18),
+    TEAM_TINT,
+    1.0,
     [0, 0.12, 0],
-    (g) => {
-      g.scale(1.04, 0.96, 1.0);
-      g.translate(0, 0.362, 0);
-    },
+    (g) => g.translate(0, 0.365, 0),
   );
 
   // --- CHUBBY CHIBI ARMS + SMOOTH ROUND WKF MITTS (shoulder pivots y = 0.225) ---
@@ -181,7 +178,7 @@ export function createKaratekaGeometry() {
   );
   addPart(
     new THREE.SphereGeometry(0.038, 10, 8),
-    SHADER_TINT,
+    TEAM_TINT,
     4.5,
     [-0.116, 0.225, 0],
     (g) => g.translate(-0.14, 0.145, 0.026),
@@ -199,7 +196,7 @@ export function createKaratekaGeometry() {
   );
   addPart(
     new THREE.SphereGeometry(0.038, 10, 8),
-    SHADER_TINT,
+    TEAM_TINT,
     5.5,
     [0.116, 0.225, 0],
     (g) => g.translate(0.14, 0.145, 0.026),
