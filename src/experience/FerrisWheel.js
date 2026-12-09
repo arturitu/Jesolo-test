@@ -11,11 +11,11 @@ import { createStripedAwningTexture } from './TextureFactory.js';
 export class FerrisWheel {
   constructor() {
     this.group = new THREE.Group();
-    this.group.position.set(-5.55, 0, -1.65);
-    this.group.rotation.y = 0.36;
+    this.group.position.set(-5.45, 0, 1.65);
+    this.group.rotation.y = 0.14;
 
-    this.hubY = 4.65;
-    this.radius = 3.55;
+    this.hubY = 4.25;
+    this.radius = 3.15;
     this.cabinCount = 26;
     this.ledCount = 52;
 
@@ -205,7 +205,7 @@ export class FerrisWheel {
     );
 
     for (const zOff of [-0.28, 0.28]) {
-      const outer = new THREE.Mesh(outerRingGeo, this.steelMat);
+      const outer = new THREE.Mesh(outerRingGeo, this.redCabinMat);
       outer.position.z = zOff;
       outer.castShadow = true;
       this.wheelPivot.add(outer);

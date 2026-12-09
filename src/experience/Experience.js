@@ -4,19 +4,19 @@ import { JesoloDiorama } from './JesoloDiorama.js';
 import { KaratekaCrowd } from './KaratekaCrowd.js';
 import { Atmosphere } from './Atmosphere.js';
 
-// Fixed iconic aerial 3/4 direction matching the real Piazza Brescia view
-const FIXED_VIEW_DIR = new THREE.Vector3(-0.22, 0.56, 0.8).normalize();
-const BASE_TARGET = new THREE.Vector3(-0.3, 1.15, 0.65);
-const INTRO_TARGET = new THREE.Vector3(0, 0.34, 3.2);
+// Fixed iconic aerial 3/4 direction matching the real Piazza Brescia maquette reference
+const FIXED_VIEW_DIR = new THREE.Vector3(-0.22, 0.5, 0.84).normalize();
+const BASE_TARGET = new THREE.Vector3(0.15, 0.9, 0.3);
+const INTRO_TARGET = new THREE.Vector3(0, 0.38, 3.55);
 
 // Ground-plane pan basis aligned with screen left/right & up/down
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const CAM_RIGHT = new THREE.Vector3().crossVectors(WORLD_UP, FIXED_VIEW_DIR).normalize();
 const CAM_FORWARD = new THREE.Vector3(-FIXED_VIEW_DIR.x, 0, -FIXED_VIEW_DIR.z).normalize();
 
-// Full pan limits so macro zoom can reach every corner (Wheel, 4 towers, roofs, east lawn & front plaza)
-const PAN_BOUNDS = { minX: -7.8, maxX: 7.8, minZ: -5.2, maxZ: 5.4 };
-const GRAB_MACRO_ZOOM = 13.5;
+// Full pan limits so macro zoom can reach every playable corner
+const PAN_BOUNDS = { minX: -6.8, maxX: 7.4, minZ: -4.4, maxZ: 5.8 };
+const GRAB_MACRO_ZOOM = 16.5;
 
 export class Experience {
   constructor(canvas, callbacks = {}) {
@@ -25,12 +25,12 @@ export class Experience {
 
     this.scene = new THREE.Scene();
 
-    // Narrow 32° FOV for crisp miniature maquette / tilt-shift feeling
+    // Narrow 25° telephoto FOV for authentic miniature maquette / orthographic-feel compression
     this.camera = new THREE.PerspectiveCamera(
-      32,
+      25,
       window.innerWidth / window.innerHeight,
       0.2,
-      180,
+      200,
     );
 
     this.renderer = new THREE.WebGLRenderer({
@@ -74,8 +74,8 @@ export class Experience {
         this.introZoomOutTimer = 0;
         this.diorama.setMagnetIndicator(false);
         const isPortrait = this.camera.aspect < 1;
-        this.panTarget.set(0, 0.8, 2.75);
-        this.zoomTarget = isPortrait ? 25.5 : 20.5;
+        this.panTarget.set(0, 0.75, 3.15);
+        this.zoomTarget = isPortrait ? 31.0 : 25.0;
         this.preGrabZoom = this.zoomTarget;
       },
       onVictoryTada: (isBlue, isEncore) => {
@@ -95,18 +95,18 @@ export class Experience {
     // Fixed-angle tabletop camera + character follow state
     this.panTarget = INTRO_TARGET.clone();
     this.panCurrent = INTRO_TARGET.clone();
-    this.zoomTarget = 8.2;
-    this.zoomCurrent = 8.2;
-    this.preGrabZoom = 18.5;
-    this.followZoom = 18.5;
+    this.zoomTarget = 10.2;
+    this.zoomCurrent = 10.2;
+    this.preGrabZoom = 23.5;
+    this.followZoom = 23.5;
     this.followedIndex = -1;
     this.pendingFollowIndex = -1;
     this.introZoomOutTimer = 0;
     this._followPos = new THREE.Vector3();
     this.returnZoomDelay = 0;
     this.shouldReturnZoom = false;
-    this.minZoom = 5.5;
-    this.maxZoom = 38;
+    this.minZoom = 7.2;
+    this.maxZoom = 48;
 
     // Raycasting helpers
     this.raycaster = new THREE.Raycaster();
@@ -217,8 +217,8 @@ export class Experience {
 
     const isPortrait = this.camera.aspect < 1;
     this.panTarget.copy(BASE_TARGET);
-    this.zoomTarget = isPortrait ? 27.5 : 23.5;
-    this.followZoom = isPortrait ? 19.0 : 15.5;
+    this.zoomTarget = isPortrait ? 35.5 : 29.0;
+    this.followZoom = isPortrait ? 23.5 : 19.0;
     this.preGrabZoom = this.followZoom;
     this.introZoomOutTimer = 1.35;
     this.pendingFollowIndex = info.index;
@@ -412,7 +412,7 @@ export class Experience {
         );
         if (wheelHits.length > 0) {
           this.diorama.wheel.triggerSpinBoost();
-          this.diorama.spawnRipple(-5.55, -1.65, 3.0, 0xffd57a, 0.25);
+          this.diorama.spawnRipple(-5.45, 1.65, 2.8, 0xffd57a, 0.25);
         }
       }
     };
@@ -449,16 +449,16 @@ export class Experience {
 
   updateCameraForViewport(applyImmediately = false) {
     const isPortrait = this.camera.aspect < 1;
-    this.minZoom = 5.5;
-    this.maxZoom = isPortrait ? 44 : 36;
-    this.followZoom = isPortrait ? 19.0 : 15.5;
+    this.minZoom = 7.2;
+    this.maxZoom = isPortrait ? 52 : 44;
+    this.followZoom = isPortrait ? 23.5 : 19.0;
 
     if (applyImmediately) {
       if (this.crowd.mode === 'INTRO_PICK') {
-        this.zoomTarget = isPortrait ? 8.2 : 6.2;
+        this.zoomTarget = isPortrait ? 10.2 : 7.8;
         this.panTarget.copy(INTRO_TARGET);
       } else {
-        this.zoomTarget = isPortrait ? 27.5 : 23.5;
+        this.zoomTarget = isPortrait ? 35.5 : 29.0;
         this.panTarget.copy(BASE_TARGET);
       }
       this.zoomCurrent = this.zoomTarget;
@@ -479,9 +479,9 @@ export class Experience {
     this.crowd.resetMatch();
 
     const isPortrait = this.camera.aspect < 1;
-    this.followZoom = isPortrait ? 19.0 : 15.5;
+    this.followZoom = isPortrait ? 23.5 : 19.0;
     this.preGrabZoom = this.followZoom;
-    this.zoomTarget = isPortrait ? 8.2 : 6.2;
+    this.zoomTarget = isPortrait ? 10.2 : 7.8;
     this.panTarget.copy(INTRO_TARGET);
   }
 

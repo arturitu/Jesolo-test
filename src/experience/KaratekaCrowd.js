@@ -1,53 +1,50 @@
 import * as THREE from 'three';
 import { createKaratekaGeometry } from './KaratekaGeometry.js';
 
-// Full Piazza Brescia maquette walkable footprint
-const BOUNDS = { minX: -8.55, maxX: 8.55, minZ: -6.15, maxZ: 6.15 };
+// Walkable Piazza Brescia playable bounds (excludes rear forest, east avenue, front road, and coastal edge)
+const BOUNDS = { minX: -5.75, maxX: 7.1, minZ: -3.15, maxZ: 5.35 };
 
 // Palazzo del Turismo origin in world space (matches PalazzoTurismo.js)
-const PX = 1.55;
-const PZ = -2.35;
+const PX = 0.45;
+const PZ = -1.05;
 
-// 4 high corner stair towers (local coords relative to Palazzo origin)
+// 4 high corner stair towers (matches PalazzoTurismo.js)
 const TOWERS = [
-  { x: PX - 2.85, z: PZ + 1.65, half: 0.49, y: 2.57 },
-  { x: PX + 0.45, z: PZ + 1.65, half: 0.49, y: 2.57 },
-  { x: PX - 2.55, z: PZ - 2.35, half: 0.49, y: 2.57 },
-  { x: PX + 2.55, z: PZ - 2.35, half: 0.49, y: 2.57 },
+  { x: PX - 1.58, z: PZ + 1.25, half: 0.41, y: 2.57 },
+  { x: PX + 0.72, z: PZ + 1.25, half: 0.41, y: 2.57 },
+  { x: PX - 1.48, z: PZ - 1.35, half: 0.41, y: 2.57 },
+  { x: PX + 1.48, z: PZ - 1.35, half: 0.41, y: 2.57 },
 ];
 
 // Distributed combat territories spanning visible levels (NEVER behind the Ferris wheel!)
 const ZONES = [
   // Rooftop & elevated territories on Palazzo del Turismo
-  { name: 'roof-center', minX: PX - 1.4, maxX: PX + 1.4, minZ: PZ - 1.9, maxZ: PZ + 0.75 },
-  { name: 'roof-left', minX: PX - 3.3, maxX: PX - 1.45, minZ: PZ - 2.5, maxZ: PZ + 1.0 },
-  { name: 'roof-right', minX: PX + 1.45, maxX: PX + 3.3, minZ: PZ - 2.5, maxZ: PZ + 1.0 },
-  { name: 'foyer-roof', minX: PX - 3.1, maxX: PX + 0.7, minZ: PZ + 1.4, maxZ: PZ + 2.85 },
-  { name: 'terrace', minX: PX + 0.95, maxX: PX + 3.35, minZ: PZ + 1.15, maxZ: PZ + 3.05 },
-  // Ground-level Piazza Brescia territories (wide, airy spread in front & east)
-  { name: 'wheel-forecourt', minX: -5.4, maxX: -2.4, minZ: 1.0, maxZ: 5.5 },
-  { name: 'front-stairs-lawn', minX: -2.3, maxX: 3.4, minZ: 1.5, maxZ: 5.6 },
-  { name: 'front-right-apron', minX: 3.5, maxX: 8.1, minZ: 1.8, maxZ: 5.6 },
-  { name: 'east-lawn', minX: 5.9, maxX: 8.2, minZ: -3.2, maxZ: 1.6 },
+  { name: 'roof-center', minX: PX - 1.1, maxX: PX + 1.1, minZ: PZ - 1.05, maxZ: PZ + 0.65 },
+  { name: 'roof-left', minX: PX - 2.95, maxX: PX - 1.5, minZ: PZ - 1.55, maxZ: PZ + 0.85 },
+  { name: 'roof-right', minX: PX + 1.5, maxX: PX + 2.95, minZ: PZ - 1.55, maxZ: PZ + 0.85 },
+  { name: 'foyer-roof', minX: PX - 2.65, maxX: PX + 0.65, minZ: PZ + 1.3, maxZ: PZ + 2.45 },
+  { name: 'terrace', minX: PX + 1.15, maxX: PX + 3.25, minZ: PZ + 1.0, maxZ: PZ + 2.6 },
+  // Ground-level Piazza Brescia territories (strictly in front of Wheel & around Palazzo!)
+  { name: 'wheel-forecourt', minX: -5.4, maxX: -2.6, minZ: 3.05, maxZ: 5.15 },
+  { name: 'front-stairs-plaza', minX: -2.4, maxX: 0.35, minZ: 1.95, maxZ: 5.1 },
+  { name: 'front-lawn', minX: 0.55, maxX: 4.3, minZ: 2.85, maxZ: 5.1 },
+  { name: 'east-apron', minX: 4.15, maxX: 6.9, minZ: -2.65, maxZ: 2.55 },
 ];
 
 export const GRAB_LIFT_Y = 0.56;
 
 /**
- * Keeps karatekas out from behind/under the Ferris wheel (where they are obscured)
- * and out of the low west pavilion footprint.
+ * Keeps karatekas out from behind/under the Ferris wheel (where they are obscured),
+ * outside the Tropicarium & left coastal buildings, and off surrounding roads/forest.
  */
 function isBlockedGround(x, z) {
-  if (x < -2.75 && z < 0.55) return true;
-  if (x < -5.85 && z > 2.05 && z < 5.35) return true;
+  if (x < -2.52 && z < 2.85) return true;
+  if (x < -5.75 || x > 7.12 || z < -3.15 || z > 5.36) return true;
   return false;
 }
 
 /**
  * Analytical multi-level surface height of the Piazza Brescia maquette at world (x, z).
- * Allows karatekas to walk, duel, and be dropped onto ANY surface:
- * corner towers, barrel vaults, central roof, foyer roof, mosaic terrace, grand stairs,
- * Wheel of Venice amber ramp, green lawns, and travertine plaza!
  */
 export function getSurfaceHeight(x, z) {
   // 1. High corner towers (y = 2.57)
@@ -62,69 +59,62 @@ export function getSurfaceHeight(x, z) {
   const lx = x - PX;
   const lz = z - PZ;
 
-  // 2. Central flat arena roof (y = 2.05)
-  if (lx >= -1.55 && lx <= 1.55 && lz >= -2.05 && lz <= 0.85) {
-    return 2.05;
+  // 2. Central flat arena roof (y = 2.01)
+  if (lx >= -1.42 && lx <= 1.42 && lz >= -1.38 && lz <= 0.98) {
+    return 2.01;
   }
 
-  // 3. Left & right parallel silver barrel vaults (y = 1.92..2.28 curved)
-  if (Math.abs(lx) >= 1.2 && Math.abs(lx) <= 3.5 && lz >= -2.7 && lz <= 1.2) {
-    // 4 barrel bays centered at z = -2.2, -1.22, -0.24, 0.74 (radius 0.46, yScale 0.78)
-    const bays = [-2.2, -1.22, -0.24, 0.74];
-    let bestH = 1.95;
+  // 3. Left & right parallel North-South corrugated barrel vaults (x = ±1.61, ±2.28, ±2.95)
+  if (Math.abs(lx) >= 1.28 && Math.abs(lx) <= 3.3 && lz >= -1.7 && lz <= 1.1) {
+    const absLx = Math.abs(lx);
+    const bays = [1.61, 2.28, 2.95];
+    let bestH = 1.88;
     for (let b = 0; b < bays.length; b++) {
-      const dz = Math.abs(lz - bays[b]);
-      if (dz < 0.46) {
-        const arch = Math.sqrt(Math.max(0, 0.46 * 0.46 - dz * dz)) * 0.78;
-        bestH = Math.max(bestH, 1.92 + arch);
+      const dx = Math.abs(absLx - bays[b]);
+      if (dx < 0.32) {
+        const arch = Math.sqrt(Math.max(0, 0.32 * 0.32 - dx * dx)) * 0.72;
+        bestH = Math.max(bestH, 1.88 + arch);
       }
     }
     return bestH;
   }
 
-  // 4. Rear central barrel vault
-  if (lx >= -1.55 && lx <= 1.55 && lz >= -2.8 && lz <= -1.9) {
-    const dz = Math.abs(lz + 2.35);
-    const arch = dz < 0.42 ? Math.sqrt(Math.max(0, 0.42 * 0.42 - dz * dz)) * 0.75 : 0;
-    return 1.96 + arch;
+  // 4. Rear East-West barrel vaults (z = -1.98, -1.45)
+  if (lx >= -1.35 && lx <= 1.35 && lz >= -2.35 && lz <= -1.1) {
+    const bays = [-1.98, -1.45];
+    let bestH = 1.88;
+    for (let b = 0; b < bays.length; b++) {
+      const dz = Math.abs(lz - bays[b]);
+      if (dz < 0.34) {
+        const arch = Math.sqrt(Math.max(0, 0.34 * 0.34 - dz * dz)) * 0.74;
+        bestH = Math.max(bestH, 1.88 + arch);
+      }
+    }
+    return bestH;
   }
 
   // 5. Remaining main Palazzo core roof
-  if (lx >= -3.4 && lx <= 3.4 && lz >= -2.85 && lz <= 1.75) {
-    return 1.95;
+  if (lx >= -3.38 && lx <= 3.38 && lz >= -2.3 && lz <= 1.6) {
+    return 1.88;
   }
 
-  // 6. Front dark foyer roof (y = 1.30)
-  if (lx >= -3.28 && lx <= 0.88 && lz >= 1.3 && lz <= 3.0) {
-    return 1.3;
+  // 6. Front dark foyer roof (y = 1.26)
+  if (lx >= -2.9 && lx <= 1.0 && lz >= 1.15 && lz <= 2.55) {
+    return 1.26;
   }
 
   // 7. Signature front-right concentric-square mosaic terrace (y = 0.68)
-  if (lx >= 0.82 && lx <= 3.48 && lz >= 1.05 && lz <= 3.2) {
+  if (lx >= 1.04 && lx <= 3.42 && lz >= 0.88 && lz <= 2.75) {
     return 0.68;
   }
 
-  // 8. Grand white travertine entrance staircase (smooth slope from y=0.56 down to y=0.0)
-  if (lx >= -2.62 && lx <= -0.88 && lz >= 3.0 && lz <= 4.5) {
-    const t = THREE.MathUtils.clamp((lz - 3.0) / 1.5, 0, 1);
-    return THREE.MathUtils.lerp(0.56, 0.0, t);
+  // 8. Grand white travertine entrance staircase (smooth slope from y=0.54 down to y=0.0)
+  if (lx >= -2.12 && lx <= -0.48 && lz >= 2.58 && lz <= 3.92) {
+    const t = THREE.MathUtils.clamp((lz - 2.58) / 1.34, 0, 1);
+    return THREE.MathUtils.lerp(0.54, 0.0, t);
   }
 
-  // 9. Wheel of Venice amber boarding deck & concrete pad
-  const wx = x - -5.55;
-  const wz = z - -1.65;
-  const cosW = Math.cos(-0.36);
-  const sinW = Math.sin(-0.36);
-  const wlx = wx * cosW - wz * sinW;
-  const wlz = wx * sinW + wz * cosW;
-  if (Math.abs(wlx) <= 1.48 && wlz >= 0.24 && wlz <= 1.6) {
-    return 0.32;
-  }
-  if (Math.abs(wlx) <= 1.7 && Math.abs(wlz) <= 1.28) {
-    return 0.22;
-  }
-
-  // 10. Ground plaza & green lawns
+  // 9. Ground plaza & green lawns
   return 0.0;
 }
 
@@ -621,7 +611,7 @@ export class KaratekaCrowd {
       for (let attempt = 0; attempt < 28; attempt++) {
         const tx = THREE.MathUtils.lerp(zn.minX + 0.45, zn.maxX - 0.45, Math.random());
         const tz = THREE.MathUtils.lerp(zn.minZ + 0.45, zn.maxZ - 0.45, Math.random());
-        let tooClose = Math.hypot(tx - 0, tz - 3.2) < 2.45;
+        let tooClose = Math.hypot(tx - 0, tz - 3.55) < 2.2;
         if (!tooClose) {
           for (let k = 0; k < pairCenters.length; k++) {
             if (Math.hypot(tx - pairCenters[k].x, tz - pairCenters[k].z) < 1.35) {
@@ -660,7 +650,7 @@ export class KaratekaCrowd {
       if (i < introFighters) {
         // Star Red vs Blue standoff: 3/4 bodies facing each other, big heads turned toward the viewer!
         this.posX[i] = team === 0 ? -0.58 : 0.58;
-        this.posZ[i] = 3.2;
+        this.posZ[i] = 3.55;
         this.posY[i] = getSurfaceHeight(this.posX[i], this.posZ[i]);
         this.heading[i] = team === 0 ? 0.92 : -1.45;
         this.headYaw[i] = angleDiff(this.heading[i], -0.27);
@@ -764,10 +754,10 @@ export class KaratekaCrowd {
     // Assign 5 rows x 20 columns in front Piazza Brescia sorted by (Z, X) so nobody crosses paths!
     const rows = 5;
     const cols = Math.ceil(this.count / rows);
-    const minX = -6.1;
-    const maxX = 6.1;
-    const minZ = 2.05;
-    const maxZ = 5.05;
+    const minX = -4.9;
+    const maxX = 4.9;
+    const minZ = 3.05;
+    const maxZ = 5.0;
 
     const indices = Array.from({ length: this.count }, (_, idx) => idx);
     indices.sort((a, b) => this.posZ[a] - this.posZ[b]);
@@ -860,18 +850,15 @@ export class KaratekaCrowd {
     if (this.grabbedIndex < 0) return { x: 0, y: 0, z: 0, onWheel: false };
 
     this.grabHoverCabin = -1;
-    let clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.35, BOUNDS.maxX - 0.35);
-    let clampedZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.35, BOUNDS.maxZ - 0.35);
-    // Keep dropped karatekas cleanly in front of the Ferris wheel and outside the west pavilion!
-    if (clampedX < -2.75 && clampedZ < 0.55) {
-      if (-2.75 - clampedX < 0.55 - clampedZ) {
-        clampedX = -2.75;
+    let clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.25, BOUNDS.maxX - 0.25);
+    let clampedZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.25, BOUNDS.maxZ - 0.25);
+    // Keep dropped karatekas strictly in front of the Ferris wheel and outside the Tropicarium!
+    if (clampedX < -2.52 && clampedZ < 2.85) {
+      if (-2.52 - clampedX < 2.85 - clampedZ) {
+        clampedX = -2.52;
       } else {
-        clampedZ = 0.55;
+        clampedZ = 2.85;
       }
-    }
-    if (clampedX < -5.85 && clampedZ > 2.05 && clampedZ < 5.35) {
-      clampedX = -5.85;
     }
     const surfaceY = getSurfaceHeight(clampedX, clampedZ);
 
