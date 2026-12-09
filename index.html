@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-theme="sunset">
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0e0f11" />
+    <meta name="theme-color" content="#1e1c26" />
     <meta
       name="description"
-      content="Plantilla base interactiva 3D con Vanilla Three.js y Vite optimizada para móvil y GitHub Pages."
+      content="Diorama 3D interactivo de Piazza Brescia (Lido di Jesolo): Wheel of Venice, Palazzo del Turismo y 400 mini karatekas Aka vs Ao animados en GPU con Vanilla Three.js."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -18,51 +18,59 @@
       href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
-    <title>Jesolo 3D — Vanilla Three.js Starter</title>
+    <title>Jesolo · Piazza Brescia — 400 Instanced Karatekas</title>
   </head>
   <body>
     <main class="viewport">
-      <canvas id="webgl-canvas" aria-label="Escena 3D interactiva"></canvas>
+      <canvas
+        id="webgl-canvas"
+        aria-label="Diorama 3D interactivo de Piazza Brescia en Lido di Jesolo con 400 mini karatekas"
+      ></canvas>
 
       <header class="hud-top">
         <div class="brand">
-          <h1>Jesolo 3D</h1>
-          <p class="subtitle">Vanilla Three.js · Vite</p>
+          <h1>Jesolo · Piazza Brescia</h1>
+          <p class="subtitle">400 instanced karatekas · mobile experiment</p>
         </div>
 
-        <div class="telemetry" aria-live="off">
-          <span id="fps-counter" class="fps-badge">-- FPS</span>
+        <div class="telemetry">
+          <span id="fps-counter" class="fps-badge" aria-live="off">-- FPS</span>
+          <button
+            id="btn-clean"
+            type="button"
+            class="icon-pill"
+            aria-label="Ocultar controles para grabar vídeo"
+            aria-pressed="false"
+            title="Modo grabación limpia"
+          >
+            Rec
+          </button>
         </div>
       </header>
 
       <p id="gesture-hint" class="gesture-hint">
-        Arrastra para orbitar · Pellizca para zoom · Toca la pieza
+        Toca la plaza o la noria · Arrastra para orbitar
       </p>
 
-      <nav class="hud-controls" aria-label="Controles de escena">
-        <button id="btn-material" type="button" class="control-btn">
-          <span class="btn-label">Material</span>
-          <span id="material-name" class="btn-value">Latón</span>
+      <nav class="hud-controls" aria-label="Controles del diorama">
+        <button id="btn-light" type="button" class="control-btn">
+          <span class="btn-label">Luz</span>
+          <span id="light-name" class="btn-value">Tarde</span>
         </button>
 
         <button
-          id="btn-rotate"
-          type="button"
-          class="control-btn is-active"
-          aria-pressed="true"
-        >
-          <span class="btn-label">Órbita</span>
-          <span class="btn-value">Auto</span>
-        </button>
-
-        <button
-          id="btn-wireframe"
+          id="btn-magnet"
           type="button"
           class="control-btn"
           aria-pressed="false"
         >
-          <span class="btn-label">Malla</span>
-          <span class="btn-value">Wire</span>
+          <span class="btn-label">Dedo</span>
+          <span id="magnet-name" class="btn-value">Orbitar</span>
+        </button>
+
+        <button id="btn-hajime" type="button" class="control-btn btn-accent">
+          <span class="btn-label">Tatami</span>
+          <span class="btn-value">¡Hajime!</span>
         </button>
 
         <button id="btn-reset" type="button" class="control-btn">

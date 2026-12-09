@@ -1,13 +1,16 @@
 import './style.css';
 import { Experience } from './experience/Experience.js';
 
+const viewport = document.querySelector('.viewport');
 const canvas = document.querySelector('#webgl-canvas');
 const fpsCounter = document.querySelector('#fps-counter');
 const gestureHint = document.querySelector('#gesture-hint');
-const btnMaterial = document.querySelector('#btn-material');
-const materialNameEl = document.querySelector('#material-name');
-const btnRotate = document.querySelector('#btn-rotate');
-const btnWireframe = document.querySelector('#btn-wireframe');
+const btnClean = document.querySelector('#btn-clean');
+const btnLight = document.querySelector('#btn-light');
+const lightNameEl = document.querySelector('#light-name');
+const btnMagnet = document.querySelector('#btn-magnet');
+const magnetNameEl = document.querySelector('#magnet-name');
+const btnHajime = document.querySelector('#btn-hajime');
 const btnReset = document.querySelector('#btn-reset');
 
 let hintDismissed = false;
@@ -21,33 +24,39 @@ const experience = new Experience(canvas, {
   onFpsUpdate: (fps) => {
     fpsCounter.textContent = `${fps} FPS`;
   },
-  onMaterialChange: (name) => {
-    materialNameEl.textContent = name;
-  },
   onFirstInteraction: dismissHint,
 });
 
-btnMaterial.addEventListener('click', () => {
+lightNameEl.textContent = experience.currentLightLabel;
+
+btnLight.addEventListener('click', () => {
   dismissHint();
-  const nextName = experience.cycleMaterial();
-  materialNameEl.textContent = nextName;
+  lightNameEl.textContent = experience.cycleAtmosphere();
 });
 
-btnRotate.addEventListener('click', () => {
+btnMagnet.addEventListener('click', () => {
   dismissHint();
-  const active = experience.toggleAutoRotate();
-  btnRotate.classList.toggle('is-active', active);
-  btnRotate.setAttribute('aria-pressed', String(active));
+  const isMagnet = experience.toggleMagnetMode();
+  viewport.classList.toggle('is-magnet', isMagnet);
+  btnMagnet.classList.toggle('is-active', isMagnet);
+  btnMagnet.setAttribute('aria-pressed', String(isMagnet));
+  magnetNameEl.textContent = isMagnet ? 'Imán' : 'Orbitar';
 });
 
-btnWireframe.addEventListener('click', () => {
+btnHajime.addEventListener('click', () => {
   dismissHint();
-  const active = experience.toggleWireframe();
-  btnWireframe.classList.toggle('is-active', active);
-  btnWireframe.setAttribute('aria-pressed', String(active));
+  experience.triggerHajime();
 });
 
 btnReset.addEventListener('click', () => {
   dismissHint();
   experience.resetCamera();
+});
+
+btnClean.addEventListener('click', () => {
+  dismissHint();
+  const isClean = viewport.classList.toggle('is-clean');
+  btnClean.classList.toggle('is-active', isClean);
+  btnClean.setAttribute('aria-pressed', String(isClean));
+  btnClean.textContent = isClean ? 'UI' : 'Rec';
 });

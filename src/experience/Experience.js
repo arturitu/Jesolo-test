@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Sculpture } from './Sculpture.js';
+import { JesoloDiorama } from './JesoloDiorama.js';
+import { KaratekaCrowd } from './KaratekaCrowd.js';
+import { Atmosphere } from './Atmosphere.js';
 
-const DEFAULT_CAMERA_POSITION = new THREE.Vector3(0, 0.85, 5.2);
-const DEFAULT_TARGET = new THREE.Vector3(0, 0.2, 0);
+// Classic architectural maquette 3/4 direction looking across Piazza Brescia toward Palazzo & Wheel
+const DEFAULT_VIEW_DIR = new THREE.Vector3(-0.34, 0.54, 0.77).normalize();
+const DEFAULT_TARGET = new THREE.Vector3(0.35, 1.45, -0.1);
 
 export class Experience {
   constructor(canvas, callbacks = {}) {
@@ -13,16 +16,14 @@ export class Experience {
 
     this.scene = new THREE.Scene();
 
-    // Camera
+    // Narrow 32° FOV creates a subtle miniature tilt-shift gallery maquette look
     this.camera = new THREE.PerspectiveCamera(
-      42,
+      32,
       window.innerWidth / window.innerHeight,
-      0.1,
-      100,
+      0.2,
+      140,
     );
-    this.camera.position.copy(DEFAULT_CAMERA_POSITION);
 
-    // Renderer tuned for sharp, smooth 60fps rendering on mobile GPUs
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
@@ -37,44 +38,51 @@ export class Experience {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // Procedural studio environment map (no external HDRI download required)
+    // Lightweight procedural studio reflections for steel, glass & brass accents
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envRenderTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRenderTarget.texture;
+    this.scene.environmentIntensity = 0.48;
     pmremGenerator.dispose();
 
-    // Controls with smooth touch damping
+    // OrbitControls tuned for smooth mobile touch
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.target.copy(DEFAULT_TARGET);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.06;
+    this.controls.dampingFactor = 0.065;
     this.controls.enablePan = false;
     this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.9;
-    this.controls.minDistance = 2.6;
-    this.controls.maxDistance = 18;
-    this.controls.maxPolarAngle = Math.PI * 0.62;
-    this.controls.minPolarAngle = Math.PI * 0.22;
+    this.controls.autoRotateSpeed = 0.35;
+    this.controls.minDistance = 8.5;
+    this.controls.maxDistance = 44;
+    this.controls.minPolarAngle = Math.PI * 0.16;
+    this.controls.maxPolarAngle = Math.PI * 0.47;
 
-    // Studio lighting + soft ground shadow catcher
-    this.setupLights();
-    this.setupGround();
+    // Scene assemblies
+    this.diorama = new JesoloDiorama();
+    this.scene.add(this.diorama.group);
 
-    // Main 3D assembly
-    this.sculpture = new Sculpture();
-    this.scene.add(this.sculpture.group);
+    this.crowd = new KaratekaCrowd(400);
+    this.scene.add(this.crowd.mesh);
 
-    // Pointer / tap detection (distinguishes tap from orbit drag)
+    this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
+
+    // Raycasting & tactile interaction state
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
+    this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this.groundHitPoint = new THREE.Vector3();
+
+    this.magnetMode = false;
+    this.isMagnetDragging = false;
     this.pointerDownPos = { x: 0, y: 0 };
     this.pointerDownTime = 0;
 
-    // Camera reset animation state
+    // Camera framing & reset state
     this.isResettingCamera = false;
     this.hasUserMovedCamera = false;
 
-    // Timing & FPS telemetry
+    // Loop & FPS telemetry
     this.lastTime = performance.now();
     this.elapsed = 0;
     this.fpsFrames = 0;
@@ -86,35 +94,26 @@ export class Experience {
     this.animate();
   }
 
-  setupLights() {
-    const keyLight = new THREE.DirectionalLight(0xfff4e0, 2.2);
-    keyLight.position.set(4, 6, 4);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 16;
-    keyLight.shadow.camera.left = -3.2;
-    keyLight.shadow.camera.right = 3.2;
-    keyLight.shadow.camera.top = 3.2;
-    keyLight.shadow.camera.bottom = -3.2;
-    keyLight.shadow.bias = -0.0005;
-    this.scene.add(keyLight);
-
-    const rimLight = new THREE.DirectionalLight(0xcbd9eb, 1.15);
-    rimLight.position.set(-4.5, 2.5, -4);
-    this.scene.add(rimLight);
+  get currentLightLabel() {
+    return this.atmosphere.currentPreset.label;
   }
 
-  setupGround() {
-    const shadowPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(14, 14),
-      new THREE.ShadowMaterial({ opacity: 0.28 }),
+  setPointerNDC(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  raycastGround(clientX, clientY) {
+    this.setPointerNDC(clientX, clientY);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hit = this.raycaster.ray.intersectPlane(
+      this.groundPlane,
+      this.groundHitPoint,
     );
-    shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = -1.65;
-    shadowPlane.receiveShadow = true;
-    this.scene.add(shadowPlane);
-    this.shadowPlane = shadowPlane;
+    if (!hit) return null;
+    if (Math.abs(hit.x) > 7.2 || Math.abs(hit.z) > 6.0) return null;
+    return hit;
   }
 
   bindEvents() {
@@ -128,34 +127,67 @@ export class Experience {
 
     this.onPointerDown = (event) => {
       this.isResettingCamera = false;
-      this.hasUserMovedCamera = true;
       this.pointerDownPos.x = event.clientX;
       this.pointerDownPos.y = event.clientY;
       this.pointerDownTime = performance.now();
       this.callbacks.onFirstInteraction?.();
+
+      if (this.magnetMode) {
+        const hit = this.raycastGround(event.clientX, event.clientY);
+        if (hit) {
+          this.isMagnetDragging = true;
+          this.crowd.setMagnet(true, hit.x, hit.z);
+          this.diorama.setMagnetIndicator(true, hit.x, hit.z);
+          this.diorama.spawnRipple(hit.x, hit.z, 1.8);
+        }
+      } else {
+        this.hasUserMovedCamera = true;
+      }
+    };
+
+    this.onPointerMove = (event) => {
+      if (!this.magnetMode || !this.isMagnetDragging) return;
+      const hit = this.raycastGround(event.clientX, event.clientY);
+      if (hit) {
+        this.crowd.setMagnet(true, hit.x, hit.z);
+        this.diorama.setMagnetIndicator(true, hit.x, hit.z);
+      }
     };
 
     this.onPointerUp = (event) => {
+      if (this.isMagnetDragging) {
+        this.isMagnetDragging = false;
+        this.crowd.setMagnet(false, 0, 0);
+        this.diorama.setMagnetIndicator(false);
+        return;
+      }
+
       const dx = event.clientX - this.pointerDownPos.x;
       const dy = event.clientY - this.pointerDownPos.y;
       const elapsedTap = performance.now() - this.pointerDownTime;
 
-      // Only count as a tap if movement was minimal and quick
-      if (Math.hypot(dx, dy) > 10 || elapsedTap > 350) return;
+      // Distinguish quick tap from orbit gesture
+      if (Math.hypot(dx, dy) > 12 || elapsedTap > 360) return;
 
-      const rect = this.canvas.getBoundingClientRect();
-      this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-
+      this.setPointerNDC(event.clientX, event.clientY);
       this.raycaster.setFromCamera(this.pointer, this.camera);
-      const hits = this.raycaster.intersectObjects(
-        this.sculpture.interactiveMeshes,
+
+      // 1. Check if the user tapped The Wheel of Venice
+      const wheelHits = this.raycaster.intersectObject(
+        this.diorama.wheel.hitMesh,
         false,
       );
+      if (wheelHits.length > 0) {
+        this.diorama.wheel.triggerSpinBoost();
+        this.diorama.spawnRipple(3.65, -1.65, 2.8, 0xffd57a);
+        return;
+      }
 
-      if (hits.length > 0) {
-        const materialName = this.sculpture.cycleMaterial();
-        this.callbacks.onMaterialChange?.(materialName);
+      // 2. Otherwise check if the user tapped Piazza Brescia to rally the mini karatekas
+      const groundHit = this.raycastGround(event.clientX, event.clientY);
+      if (groundHit) {
+        this.crowd.triggerRally(groundHit.x, groundHit.z);
+        this.diorama.spawnRipple(groundHit.x, groundHit.z, 2.5, 0xe8b55d);
       }
     };
 
@@ -167,46 +199,65 @@ export class Experience {
 
     window.addEventListener('resize', this.onResize);
     this.canvas.addEventListener('pointerdown', this.onPointerDown);
-    this.canvas.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
   updateCameraForViewport(applyImmediately = false) {
-    // Frame the full assembly (ring + satellites radius ~1.9) across any aspect ratio
+    // Fit the full Piazza Brescia island + 7.6-unit Wheel height cleanly on both 9:16 mobile and desktop
     const vFov = THREE.MathUtils.degToRad(this.camera.fov);
     const tanHalfV = Math.tan(vFov / 2);
     const tanHalfH = tanHalfV * this.camera.aspect;
-    const limitingTan = Math.min(tanHalfV, tanHalfH);
 
-    const boundingRadius = 1.9;
-    const framingPadding = this.camera.aspect < 1 ? 1.12 : 1.18;
-    this.defaultDistance = (boundingRadius / limitingTan) * framingPadding;
-    this.controls.maxDistance = Math.max(12, this.defaultDistance * 1.75);
+    const isPortrait = this.camera.aspect < 1;
+    const targetHalfWidth = isPortrait ? 8.45 : 8.5;
+    const targetHalfHeight = isPortrait ? 6.4 : 5.6;
+
+    const distForWidth = targetHalfWidth / tanHalfH;
+    const distForHeight = targetHalfHeight / tanHalfV;
+    this.defaultDistance = Math.max(distForWidth, distForHeight);
+    this.controls.maxDistance = Math.max(36, this.defaultDistance * 1.65);
 
     if (applyImmediately) {
       this.camera.position
-        .copy(DEFAULT_CAMERA_POSITION)
-        .setLength(this.defaultDistance);
+        .copy(DEFAULT_TARGET)
+        .addScaledVector(DEFAULT_VIEW_DIR, this.defaultDistance);
+      this.controls.target.copy(DEFAULT_TARGET);
+      this.controls.update();
     }
   }
 
-  cycleMaterial() {
-    return this.sculpture.cycleMaterial();
+  cycleAtmosphere() {
+    const preset = this.atmosphere.cyclePreset();
+    return preset.label;
   }
 
-  toggleAutoRotate() {
-    this.controls.autoRotate = !this.controls.autoRotate;
-    return this.controls.autoRotate;
+  toggleMagnetMode() {
+    this.magnetMode = !this.magnetMode;
+    this.controls.enabled = !this.magnetMode;
+    if (!this.magnetMode) {
+      this.isMagnetDragging = false;
+      this.crowd.setMagnet(false, 0, 0);
+      this.diorama.setMagnetIndicator(false);
+    }
+    return this.magnetMode;
   }
 
-  toggleWireframe() {
-    const next = !this.sculpture.wireframe;
-    this.sculpture.setWireframe(next);
-    return next;
+  triggerHajime() {
+    this.diorama.spawnRipple(-0.35, 2.45, 3.2, 0xd93838);
+    this.crowd.triggerHajime((kx, kz) => {
+      // Celebratory dual Aka/Ao shockwave at the synchronized Kiai peak!
+      this.diorama.spawnRipple(kx - 0.55, kz, 3.4, 0xe03b3b);
+      this.diorama.spawnRipple(kx + 0.55, kz, 3.4, 0x2a6df0);
+      this.diorama.wheel.triggerSpinBoost();
+    });
   }
 
   resetCamera() {
     this.isResettingCamera = true;
+    this.hasUserMovedCamera = false;
   }
 
   animate = () => {
@@ -217,17 +268,18 @@ export class Experience {
     this.lastTime = now;
     this.elapsed += delta;
 
-    // Smooth camera reset interpolation
     if (this.isResettingCamera) {
-      const targetPos = DEFAULT_CAMERA_POSITION.clone().setLength(
-        this.defaultDistance || 5.2,
+      const targetPos = DEFAULT_TARGET.clone().addScaledVector(
+        DEFAULT_VIEW_DIR,
+        this.defaultDistance,
       );
-      this.camera.position.lerp(targetPos, 1 - Math.exp(-6 * delta));
-      this.controls.target.lerp(DEFAULT_TARGET, 1 - Math.exp(-6 * delta));
+      const t = 1 - Math.exp(-5.5 * delta);
+      this.camera.position.lerp(targetPos, t);
+      this.controls.target.lerp(DEFAULT_TARGET, t);
 
       if (
-        this.camera.position.distanceTo(targetPos) < 0.02 &&
-        this.controls.target.distanceTo(DEFAULT_TARGET) < 0.01
+        this.camera.position.distanceTo(targetPos) < 0.05 &&
+        this.controls.target.distanceTo(DEFAULT_TARGET) < 0.02
       ) {
         this.camera.position.copy(targetPos);
         this.controls.target.copy(DEFAULT_TARGET);
@@ -236,13 +288,16 @@ export class Experience {
     }
 
     this.controls.update();
-    this.sculpture.update(delta, this.elapsed);
+    this.atmosphere.update(delta);
+    this.diorama.update(delta, this.elapsed);
+    this.crowd.update(delta);
     this.renderer.render(this.scene, this.camera);
 
-    // Throttled FPS readout
     this.fpsFrames += 1;
     if (now - this.fpsLastSample >= 400) {
-      const fps = Math.round((this.fpsFrames * 1000) / (now - this.fpsLastSample));
+      const fps = Math.round(
+        (this.fpsFrames * 1000) / (now - this.fpsLastSample),
+      );
       this.callbacks.onFpsUpdate?.(fps);
       this.fpsFrames = 0;
       this.fpsLastSample = now;
@@ -253,12 +308,13 @@ export class Experience {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResize);
     this.canvas.removeEventListener('pointerdown', this.onPointerDown);
-    this.canvas.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.controls.dispose();
-    this.sculpture.dispose();
-    this.shadowPlane.geometry.dispose();
-    this.shadowPlane.material.dispose();
+    this.diorama.dispose();
+    this.crowd.dispose();
     this.envRenderTarget.dispose();
     this.renderer.dispose();
   }

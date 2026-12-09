@@ -1,33 +1,23 @@
-# Jesolo 3D — Vanilla Three.js + Vite Starter
+# Jesolo · Piazza Brescia — 400 Instanced Karatekas
 
-Plantilla base para proyectos web 3D interactivos con **Vanilla Three.js** y **Vite**, pensada para iterar y probar directamente en móvil (táctil, DPR controlado, HUD adaptado a safe-area) y desplegar automáticamente en **GitHub Pages**.
+Experimento personal de *creative engineering* en **Vanilla Three.js + Vite**, creado y desplegado íntegramente desde un Google Pixel 6a durante un torneo de karate en **Lido di Jesolo**.
 
-## Demo en GitHub Pages
+## Demo en vivo
 
-Una vez activado GitHub Pages en el repositorio, la build se publica automáticamente en:
+- **GitHub Pages:** https://arturitu.github.io/Jesolo-test/
 
-- `https://arturitu.github.io/Jesolo-test/`
+## Qué hay en la escena
 
-## Estructura del proyecto
+- **Piazza Brescia (maqueta arquitectónica):** plinto de travertino con adoquinado procedural, tatami exterior, pinos mediterráneos y farolas.
+- **Palazzo del Turismo (PalaInvent):** cubierta abovedada con costillas de acero, fachada acristalada y tatamis interiores iluminados.
+- **The Wheel of Venice (La Ruota Panoramica):** 24 cabinas niveladas por gravedad, celosía blanca y 48 micro-LEDs animados (toca la noria para impulsarla).
+- **400 mini karatekas (*Aka* rojo vs *Ao* azul):** renderizados en **un solo `InstancedMesh` (1 draw call)** con animación procedural de extremidades y saltos en **GPU (`onBeforeCompile` + `customDepthMaterial`)** y simulación de multitud $O(N)$ por *spatial hash grid*.
+- **Interacciones táctiles:** toca la plaza para reunir a los *Lemmings*, activa el modo **Imán** para guiarlos con el pulgar, pulsa **¡Hajime!** para una formación sincronizada (*Rei* + *Kiai*), cambia la atmósfera (**Tarde / Noche / Día**) y usa **Rec** para grabar vídeo vertical limpio.
 
-```text
-├── .github/workflows/deploy.yml   # Build + deploy automático a GitHub Pages
-├── public/favicon.svg             # Favicon
-├── src/
-│   ├── experience/
-│   │   ├── Experience.js          # Renderer, cámara, luces, OrbitControls, raycasting y loop
-│   │   └── Sculpture.js           # Geometría principal, presets de material PBR e impulso táctil
-│   ├── main.js                    # Punto de entrada y conexión con el HUD
-│   └── style.css                  # Estilos fullscreen + HUD móvil
-├── index.html
-└── vite.config.js
-```
-
-## Scripts
+## Desarrollo local
 
 ```bash
 npm install
-npm run dev      # Servidor de desarrollo local
-npm run build    # Build de producción en ./dist
-npm run preview  # Previsualización de la build
+npm run dev
+npm run build
 ```
