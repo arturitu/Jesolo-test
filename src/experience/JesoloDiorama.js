@@ -3,10 +3,11 @@ import { PalazzoTurismo } from './PalazzoTurismo.js';
 import { FerrisWheel } from './FerrisWheel.js';
 
 /**
- * Floating museum-grade architectural maquette of Piazza Brescia, Lido di Jesolo.
- * Combines stepped travertine plinth, procedural Italian paving stones, inlaid
- * outdoor tatami mat, Palazzo del Turismo, The Wheel of Venice, Mediterranean pines,
- * minimalist streetlamps, and tactile ground ripple rings.
+ * Faithful floating architectural maquette of Piazza Brescia, Lido di Jesolo:
+ * - Spacious 18.4 x 13.8 plinth giving generous room for Red vs Blue kumite skirmishes
+ * - Real spatial layout: Wheel of Venice on the left, Palazzo del Turismo center-right
+ * - Authentic warm paving esplanade, iconic lush green lawns in front & on the east flank,
+ *   and dense green Mediterranean pinewood park (Parco Pegaso) behind the arena
  */
 export class JesoloDiorama {
   constructor() {
@@ -18,11 +19,11 @@ export class JesoloDiorama {
     this.group.add(this.palazzo.group);
     this.group.add(this.wheel.group);
 
-    this.buildPlinth();
-    this.buildOutdoorTatami();
-    this.buildMediterraneanTrees();
+    this.buildPlinthAndPlaza();
+    this.buildLawns();
+    this.buildMediterraneanWoods();
     this.buildStreetlamps();
-    this.buildTactileRipples();
+    this.buildTactileIndicators();
   }
 
   track(resource) {
@@ -30,86 +31,92 @@ export class JesoloDiorama {
     return resource;
   }
 
-  createPavingTexture() {
-    const size = 512;
+  createPlazaTexture() {
+    const w = 1024;
+    const h = 768;
     const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext('2d');
 
-    // Warm Venetian travertine base
-    ctx.fillStyle = '#ece4d6';
-    ctx.fillRect(0, 0, size, size);
+    // Warm light travertine / Piazza Brescia paving stone base
+    ctx.fillStyle = '#e7e0d5';
+    ctx.fillRect(0, 0, w, h);
 
-    // Subtle stone tile grid with gentle tonal variation
-    const cols = 16;
-    const rows = 16;
-    const tileW = size / cols;
-    const tileH = size / rows;
+    // Subtle stone grid
+    const cols = 32;
+    const rows = 24;
+    const tw = w / cols;
+    const th = h / rows;
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const shade = ((r * 13 + c * 7) % 9) - 4;
-        const baseR = 236 + shade * 1.4;
-        const baseG = 228 + shade * 1.3;
-        const baseB = 214 + shade * 1.2;
-        ctx.fillStyle = `rgb(${Math.round(baseR)}, ${Math.round(baseG)}, ${Math.round(baseB)})`;
-        ctx.fillRect(c * tileW + 1, r * tileH + 1, tileW - 2, tileH - 2);
+        const shade = ((r * 11 + c * 7) % 7) - 3;
+        const R = 231 + shade * 1.4;
+        const G = 224 + shade * 1.3;
+        const B = 213 + shade * 1.2;
+        ctx.fillStyle = `rgb(${Math.round(R)}, ${Math.round(G)}, ${Math.round(B)})`;
+        ctx.fillRect(c * tw + 1, r * th + 1, tw - 2, th - 2);
       }
     }
 
-    // Subtle warm grout lines
-    ctx.strokeStyle = 'rgba(155, 140, 118, 0.24)';
-    ctx.lineWidth = 1.5;
+    // Subtle warmer porphyry promenade strip leading past the Wheel of Venice (left-front)
+    ctx.fillStyle = 'rgba(182, 148, 134, 0.24)';
+    ctx.fillRect(0, h * 0.56, w * 0.42, h * 0.44);
+
+    // Clean white travertine forecourt apron directly below Palazzo del Turismo grand staircase
+    ctx.fillStyle = 'rgba(246, 243, 238, 0.65)';
+    ctx.fillRect(w * 0.28, h * 0.62, w * 0.24, h * 0.28);
+
+    // Subtle paving grout lines
+    ctx.strokeStyle = 'rgba(145, 134, 120, 0.16)';
+    ctx.lineWidth = 1;
     for (let i = 0; i <= cols; i++) {
       ctx.beginPath();
-      ctx.moveTo(i * tileW, 0);
-      ctx.lineTo(i * tileW, size);
+      ctx.moveTo(i * tw, 0);
+      ctx.lineTo(i * tw, h);
       ctx.stroke();
     }
     for (let j = 0; j <= rows; j++) {
       ctx.beginPath();
-      ctx.moveTo(0, j * tileH);
-      ctx.lineTo(size, j * tileH);
+      ctx.moveTo(0, j * th);
+      ctx.lineTo(w, j * th);
       ctx.stroke();
     }
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(3, 2.5);
     texture.anisotropy = 4;
     return this.track(texture);
   }
 
-  buildPlinth() {
-    const pavingMap = this.createPavingTexture();
+  buildPlinthAndPlaza() {
+    const plazaMap = this.createPlazaTexture();
 
     const topMat = this.track(
       new THREE.MeshStandardMaterial({
-        map: pavingMap,
+        map: plazaMap,
         roughness: 0.96,
         metalness: 0.0,
       }),
     );
     const edgeMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xded2bd,
+        color: 0xd9cfc0,
         roughness: 0.95,
         metalness: 0.0,
       }),
     );
     const baseMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0x3a3631,
+        color: 0x373430,
         roughness: 0.92,
         metalness: 0.02,
       }),
     );
 
-    // Main Piazza Brescia top slab (walkable surface sits cleanly at y = 0)
-    const topGeo = this.track(new THREE.BoxGeometry(14.0, 0.36, 11.6));
+    // Spacious 18.4 x 13.8 Piazza Brescia top slab (walkable surface y = 0)
+    const topGeo = this.track(new THREE.BoxGeometry(18.4, 0.38, 13.8));
     const topSlab = new THREE.Mesh(topGeo, [
       edgeMat,
       edgeMat,
@@ -118,174 +125,185 @@ export class JesoloDiorama {
       edgeMat,
       edgeMat,
     ]);
-    topSlab.position.y = -0.18;
+    topSlab.position.y = -0.19;
     topSlab.receiveShadow = true;
     topSlab.castShadow = true;
     this.group.add(topSlab);
     this.groundMesh = topSlab;
 
-    // Stepped dark walnut/slate architectural exhibition plinth underneath
-    const lowerGeo = this.track(new THREE.BoxGeometry(13.4, 0.56, 11.0));
-    const lowerPlinth = new THREE.Mesh(lowerGeo, baseMat);
-    lowerPlinth.position.y = -0.64;
+    // Stepped gallery exhibition plinth underneath
+    const lowerPlinth = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(17.7, 0.62, 13.1)),
+      baseMat,
+    );
+    lowerPlinth.position.y = -0.69;
     lowerPlinth.castShadow = true;
     lowerPlinth.receiveShadow = true;
     this.group.add(lowerPlinth);
 
-    // Subtle brass maquette trim strip between travertine and gallery base
-    const trimGeo = this.track(new THREE.BoxGeometry(13.72, 0.045, 11.32));
-    const trimMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xc99c52,
-        roughness: 0.35,
-        metalness: 0.7,
-      }),
+    // Subtle brass architectural trim line
+    const trim = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(18.08, 0.045, 13.48)),
+      this.track(
+        new THREE.MeshStandardMaterial({
+          color: 0xc99c52,
+          roughness: 0.55,
+          metalness: 0.38,
+        }),
+      ),
     );
-    const trim = new THREE.Mesh(trimGeo, trimMat);
-    trim.position.y = -0.37;
+    trim.position.y = -0.39;
     this.group.add(trim);
   }
 
-  buildOutdoorTatami() {
-    // Minimalist outdoor competition tatami inlaid on Piazza Brescia front-center
-    const tatamiGroup = new THREE.Group();
-    tatamiGroup.position.set(-0.35, 0.012, 2.45);
-
-    const outerMat = this.track(
+  buildLawns() {
+    const lawnMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0x2b62b8,
-        roughness: 0.78,
-        metalness: 0.02,
+        color: 0x5f8244,
+        roughness: 0.96,
+        metalness: 0.0,
       }),
     );
-    const innerMat = this.track(
+    const curbMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xddd4c4,
-        roughness: 0.82,
-        metalness: 0.02,
-      }),
-    );
-    const redLineMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xd43838,
-        roughness: 0.72,
-      }),
-    );
-    const blueLineMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x2463d8,
-        roughness: 0.72,
+        color: 0xe6dfd2,
+        roughness: 0.95,
       }),
     );
 
-    // Outer subtle safety border
-    const border = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(5.6, 0.02, 3.9)),
-      outerMat,
+    // 1. Iconic curved green wedge lawn right in front of Palazzo del Turismo (walkable!)
+    const frontLawnShape = new THREE.Shape();
+    frontLawnShape.moveTo(-1.1, -1.6);
+    frontLawnShape.lineTo(3.8, -1.6);
+    frontLawnShape.lineTo(3.4, 1.35);
+    frontLawnShape.quadraticCurveTo(0.8, 1.8, -1.6, 0.9);
+    frontLawnShape.closePath();
+
+    const frontLawnGeo = this.track(
+      new THREE.ExtrudeGeometry(frontLawnShape, {
+        depth: 0.025,
+        bevelEnabled: false,
+        curveSegments: 14,
+      }),
     );
-    border.receiveShadow = true;
-    tatamiGroup.add(border);
+    frontLawnGeo.rotateX(Math.PI * 0.5);
 
-    // Inner neutral competition mat
-    const inner = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(4.85, 0.024, 3.15)),
-      innerMat,
+    const frontLawn = new THREE.Mesh(frontLawnGeo, lawnMat);
+    frontLawn.position.set(0.65, 0.026, 4.45);
+    frontLawn.receiveShadow = true;
+    this.group.add(frontLawn);
+
+    // 2. East flank green lawn strip along the right side of Palazzo del Turismo (walkable!)
+    const eastLawn = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(2.55, 0.024, 5.2)),
+      lawnMat,
     );
-    inner.receiveShadow = true;
-    tatamiGroup.add(inner);
+    eastLawn.position.set(7.45, 0.012, -1.15);
+    eastLawn.receiveShadow = true;
+    this.group.add(eastLawn);
 
-    // Official Aka (left) and Ao (right) starting marks
-    const markGeo = this.track(new THREE.BoxGeometry(0.14, 0.028, 0.85));
-    const akaMark = new THREE.Mesh(markGeo, redLineMat);
-    akaMark.position.set(-0.72, 0.002, 0);
-    akaMark.receiveShadow = true;
-    tatamiGroup.add(akaMark);
-
-    const aoMark = new THREE.Mesh(markGeo, blueLineMat);
-    aoMark.position.set(0.72, 0.002, 0);
-    aoMark.receiveShadow = true;
-    tatamiGroup.add(aoMark);
-
-    this.group.add(tatamiGroup);
+    // 3. Subtle low travertine border curbs framing the front plaza
+    const curb = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(5.1, 0.045, 0.1)),
+      curbMat,
+    );
+    curb.position.set(1.9, 0.022, 2.75);
+    curb.receiveShadow = true;
+    this.group.add(curb);
   }
 
-  buildMediterraneanTrees() {
-    // Iconic Lido di Jesolo umbrella pines framing the diorama edges (outside walkways)
-    const pineCoords = [
-      { x: -6.15, z: -4.65, s: 1.15 },
-      { x: -6.28, z: -3.15, s: 0.92 },
-      { x: -6.18, z: 3.95, s: 1.05 },
-      { x: -5.35, z: 4.92, s: 0.82 },
-      { x: 6.1, z: -4.45, s: 1.08 },
-      { x: 6.18, z: 3.65, s: 0.98 },
-      { x: 5.25, z: 4.85, s: 0.85 },
-      { x: 1.85, z: -4.95, s: 0.9 },
+  buildMediterraneanWoods() {
+    // Dense pinewood park behind Palazzo del Turismo (Parco Pegaso) + umbrella pines beside the Wheel
+    const trees = [
+      // Dense back-right pine grove behind Palazzo del Turismo (as in the aerial photo!)
+      { x: 5.7, z: -5.9, s: 1.05 },
+      { x: 6.6, z: -5.5, s: 1.18 },
+      { x: 7.5, z: -5.85, s: 1.02 },
+      { x: 8.2, z: -5.1, s: 1.12 },
+      { x: 6.1, z: -4.85, s: 0.96 },
+      { x: 7.1, z: -4.6, s: 1.08 },
+      { x: 8.05, z: -4.15, s: 0.95 },
+      { x: 4.7, z: -5.85, s: 1.05 },
+      { x: 3.7, z: -5.95, s: 0.94 },
+      { x: 2.65, z: -5.9, s: 1.02 },
+      { x: 1.6, z: -5.95, s: 0.92 },
+      // Umbrella pines along the left promenade behind & beside the Wheel of Venice
+      { x: -8.1, z: -4.8, s: 1.15 },
+      { x: -8.25, z: -3.4, s: 1.02 },
+      { x: -7.9, z: -1.9, s: 0.92 },
+      { x: -8.15, z: 0.25, s: 1.08 },
+      { x: -8.0, z: 4.85, s: 0.95 },
+      // Street trees lining the right boulevard edge
+      { x: 8.35, z: 2.8, s: 0.9 },
+      { x: 8.35, z: 4.6, s: 0.95 },
     ];
 
-    const trunkGeo = this.track(new THREE.CylinderGeometry(0.055, 0.09, 1.05, 7));
+    const trunkGeo = this.track(new THREE.CylinderGeometry(0.055, 0.09, 0.95, 6));
     const trunkMat = this.track(
-      new THREE.MeshStandardMaterial({ color: 0x7c5d46, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0x765943, roughness: 0.95 }),
     );
-    const canopyGeo = this.track(new THREE.IcosahedronGeometry(0.56, 1));
-    canopyGeo.scale(1.18, 0.52, 1.18);
+    const canopyGeo = this.track(new THREE.IcosahedronGeometry(0.58, 1));
+    canopyGeo.scale(1.16, 0.56, 1.16);
     const canopyMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0x4c6e49,
-        roughness: 0.85,
+        color: 0x4c7045,
+        roughness: 0.92,
         flatShading: true,
       }),
     );
 
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, pineCoords.length);
-    const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, pineCoords.length);
+    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.length);
+    const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, trees.length);
     trunks.castShadow = true;
     canopies.castShadow = true;
     canopies.receiveShadow = true;
 
     const dummy = new THREE.Object3D();
-    pineCoords.forEach((p, i) => {
-      dummy.position.set(p.x, 0.52 * p.s, p.z);
+    const color = new THREE.Color();
+    trees.forEach((t, i) => {
+      dummy.position.set(t.x, 0.47 * t.s, t.z);
       dummy.rotation.set(0, i * 1.1, 0);
-      dummy.scale.setScalar(p.s);
+      dummy.scale.setScalar(t.s);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(p.x, 1.12 * p.s, p.z);
+      dummy.position.set(t.x, 1.04 * t.s, t.z);
       dummy.rotation.set(0, i * 1.7, 0);
-      dummy.scale.setScalar(p.s);
+      dummy.scale.setScalar(t.s);
       dummy.updateMatrix();
       canopies.setMatrixAt(i, dummy.matrix);
+
+      // Gentle natural variation in Mediterranean pine greens
+      color.setHSL(0.31 + ((i % 3) - 1) * 0.018, 0.28, 0.34 + (i % 4) * 0.025);
+      canopies.setColorAt(i, color);
     });
 
     trunks.instanceMatrix.needsUpdate = true;
     canopies.instanceMatrix.needsUpdate = true;
+    canopies.instanceColor.needsUpdate = true;
     this.group.add(trunks, canopies);
   }
 
   buildStreetlamps() {
     const lampPositions = [
-      [-4.9, 0.5],
-      [1.35, 0.55],
-      [5.4, 1.45],
-      [-4.65, 4.35],
-      [3.3, 4.45],
+      [-7.2, 2.2],
+      [-3.1, 2.3],
+      [-2.1, 5.4],
+      [4.9, 5.2],
+      [6.1, 2.3],
     ];
 
-    const poleGeo = this.track(new THREE.CylinderGeometry(0.024, 0.032, 1.15, 6));
+    const poleGeo = this.track(new THREE.CylinderGeometry(0.024, 0.032, 1.2, 6));
     const poleMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x3c424b,
-        roughness: 0.45,
-        metalness: 0.55,
-      }),
+      new THREE.MeshStandardMaterial({ color: 0x3b414a, roughness: 0.72 }),
     );
-    const bulbGeo = this.track(new THREE.SphereGeometry(0.075, 10, 8));
+    const bulbGeo = this.track(new THREE.SphereGeometry(0.075, 8, 6));
     this.lampBulbMat = this.track(
       new THREE.MeshStandardMaterial({
         color: 0xfff3d4,
         emissive: new THREE.Color(0xffc96b),
         emissiveIntensity: 0.65,
-        roughness: 0.25,
+        roughness: 0.3,
       }),
     );
 
@@ -295,13 +313,13 @@ export class JesoloDiorama {
 
     const dummy = new THREE.Object3D();
     lampPositions.forEach(([x, z], i) => {
-      dummy.position.set(x, 0.575, z);
+      dummy.position.set(x, 0.6, z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.setScalar(1);
       dummy.updateMatrix();
       poles.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(x, 1.18, z);
+      dummy.position.set(x, 1.24, z);
       dummy.updateMatrix();
       bulbs.setMatrixAt(i, dummy.matrix);
     });
@@ -311,10 +329,9 @@ export class JesoloDiorama {
     this.group.add(poles, bulbs);
   }
 
-  buildTactileRipples() {
-    // Pool of expanding golden ripple rings for tap & Kiai feedback
+  buildTactileIndicators() {
     this.ripples = [];
-    const ringGeo = this.track(new THREE.RingGeometry(0.76, 1.0, 48));
+    const ringGeo = this.track(new THREE.RingGeometry(0.76, 1.0, 36));
     ringGeo.rotateX(-Math.PI * 0.5);
 
     for (let i = 0; i < 4; i++) {
@@ -327,47 +344,48 @@ export class JesoloDiorama {
         }),
       );
       const mesh = new THREE.Mesh(ringGeo, mat);
-      mesh.position.y = 0.04;
+      mesh.position.y = 0.045;
       mesh.visible = false;
       this.group.add(mesh);
-      this.ripples.push({ mesh, mat, age: 1, duration: 0.9, maxScale: 2.2 });
+      this.ripples.push({ mesh, mat, age: 1, duration: 0.85, maxScale: 2.0 });
     }
     this.rippleCursor = 0;
 
-    // Live magnet cursor ring shown while thumb-herding in Imán mode
-    const magGeo = this.track(new THREE.RingGeometry(0.42, 0.56, 36));
+    // Crisp drop-target ring projected directly under a lifted karateka or magnet thumb
+    const magGeo = this.track(new THREE.RingGeometry(0.28, 0.4, 32));
     magGeo.rotateX(-Math.PI * 0.5);
     this.magnetRingMat = this.track(
       new THREE.MeshBasicMaterial({
         color: 0xebb962,
         transparent: true,
-        opacity: 0.8,
+        opacity: 0.82,
         depthWrite: false,
       }),
     );
     this.magnetRing = new THREE.Mesh(magGeo, this.magnetRingMat);
-    this.magnetRing.position.y = 0.045;
+    this.magnetRing.position.y = 0.05;
     this.magnetRing.visible = false;
     this.group.add(this.magnetRing);
   }
 
-  spawnRipple(x, z, maxScale = 2.4, colorHex = 0xe8b55d) {
+  spawnRipple(x, z, maxScale = 2.0, colorHex = 0xe8b55d) {
     const r = this.ripples[this.rippleCursor];
     this.rippleCursor = (this.rippleCursor + 1) % this.ripples.length;
 
     r.age = 0;
-    r.duration = 0.95;
+    r.duration = 0.85;
     r.maxScale = maxScale;
     r.mat.color.setHex(colorHex);
-    r.mesh.position.set(x, 0.045, z);
+    r.mesh.position.set(x, 0.05, z);
     r.mesh.scale.setScalar(0.15);
     r.mesh.visible = true;
   }
 
-  setMagnetIndicator(visible, x = 0, z = 0) {
+  setMagnetIndicator(visible, x = 0, z = 0, colorHex = 0xebb962) {
     this.magnetRing.visible = visible;
     if (visible) {
-      this.magnetRing.position.set(x, 0.045, z);
+      this.magnetRing.position.set(x, 0.05, z);
+      this.magnetRingMat.color.setHex(colorHex);
     }
   }
 
@@ -394,7 +412,7 @@ export class JesoloDiorama {
     }
 
     if (this.magnetRing.visible) {
-      const pulse = 1 + Math.sin(elapsed * 7) * 0.09;
+      const pulse = 1 + Math.sin(elapsed * 8) * 0.08;
       this.magnetRing.scale.setScalar(pulse);
     }
   }

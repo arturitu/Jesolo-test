@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { JesoloDiorama } from './JesoloDiorama.js';
-import { KaratekaCrowd } from './KaratekaCrowd.js';
+import { KaratekaCrowd, GRAB_LIFT_Y } from './KaratekaCrowd.js';
 import { Atmosphere } from './Atmosphere.js';
 
-// Classic architectural maquette 3/4 direction looking across Piazza Brescia toward Palazzo & Wheel
-const DEFAULT_VIEW_DIR = new THREE.Vector3(-0.34, 0.54, 0.77).normalize();
-const DEFAULT_TARGET = new THREE.Vector3(0.35, 1.45, -0.1);
+// Aerial 3/4 view inspired by the real Piazza Brescia photo (Wheel on left, Palazzo center-right)
+const DEFAULT_VIEW_DIR = new THREE.Vector3(-0.22, 0.56, 0.8).normalize();
+const DEFAULT_TARGET = new THREE.Vector3(0.0, 1.35, 0.25);
 
 export class Experience {
   constructor(canvas, callbacks = {}) {
@@ -16,12 +16,12 @@ export class Experience {
 
     this.scene = new THREE.Scene();
 
-    // Narrow 32° FOV creates a subtle miniature tilt-shift gallery maquette look
+    // Narrow 32° FOV for subtle architectural maquette / tilt-shift feel
     this.camera = new THREE.PerspectiveCamera(
       32,
       window.innerWidth / window.innerHeight,
       0.2,
-      140,
+      180,
     );
 
     this.renderer = new THREE.WebGLRenderer({
@@ -38,53 +38,55 @@ export class Experience {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // Lightweight procedural studio reflections for steel, glass & brass accents
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envRenderTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.48;
+    this.scene.environmentIntensity = 0.42;
     pmremGenerator.dispose();
 
-    // OrbitControls tuned for smooth mobile touch
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.target.copy(DEFAULT_TARGET);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.065;
     this.controls.enablePan = false;
     this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.35;
-    this.controls.minDistance = 8.5;
-    this.controls.maxDistance = 44;
+    this.controls.autoRotateSpeed = 0.28;
+    this.controls.minDistance = 9.5;
+    this.controls.maxDistance = 56;
     this.controls.minPolarAngle = Math.PI * 0.16;
     this.controls.maxPolarAngle = Math.PI * 0.47;
 
-    // Scene assemblies
     this.diorama = new JesoloDiorama();
     this.scene.add(this.diorama.group);
 
-    this.crowd = new KaratekaCrowd(400);
+    this.crowd = new KaratekaCrowd(240);
     this.scene.add(this.crowd.mesh);
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
 
-    // Raycasting & tactile interaction state
+    // Raycasting planes:
+    // - groundPlane (y = 0) for magnet mode
+    // - grabPlane (y = GRAB_LIFT_Y + 0.23) so a lifted karateka stays glued 1:1 right under your fingertip!
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    this.groundHitPoint = new THREE.Vector3();
+    this.grabPlane = new THREE.Plane(
+      new THREE.Vector3(0, 1, 0),
+      -(GRAB_LIFT_Y + 0.23),
+    );
+    this.hitPoint = new THREE.Vector3();
 
     this.magnetMode = false;
     this.isMagnetDragging = false;
     this.isGrabbingKarateka = false;
+    this.grabbedColor = 0xe8b55d;
     this.activePointers = new Set();
     this.pointerDownPos = { x: 0, y: 0 };
     this.pointerDownTime = 0;
 
-    // Camera framing & reset state
     this.isResettingCamera = false;
     this.hasUserMovedCamera = false;
 
-    // Loop & FPS telemetry
     this.lastTime = performance.now();
     this.elapsed = 0;
     this.fpsFrames = 0;
@@ -106,15 +108,12 @@ export class Experience {
     this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   }
 
-  raycastGround(clientX, clientY) {
+  raycastPlane(clientX, clientY, plane) {
     this.setPointerNDC(clientX, clientY);
     this.raycaster.setFromCamera(this.pointer, this.camera);
-    const hit = this.raycaster.ray.intersectPlane(
-      this.groundPlane,
-      this.groundHitPoint,
-    );
+    const hit = this.raycaster.ray.intersectPlane(plane, this.hitPoint);
     if (!hit) return null;
-    if (Math.abs(hit.x) > 7.2 || Math.abs(hit.z) > 6.0) return null;
+    if (Math.abs(hit.x) > 9.4 || Math.abs(hit.z) > 7.2) return null;
     return hit;
   }
 
@@ -135,7 +134,7 @@ export class Experience {
       this.pointerDownTime = performance.now();
       this.callbacks.onFirstInteraction?.();
 
-      // If a second finger touches down (pinch-to-zoom), release any active grab so OrbitControls takes over
+      // If a second finger touches down (pinch-to-zoom), release any active grab cleanly
       if (this.activePointers.size > 1) {
         if (this.isGrabbingKarateka) {
           this.isGrabbingKarateka = false;
@@ -147,28 +146,34 @@ export class Experience {
       }
 
       if (this.magnetMode) {
-        const hit = this.raycastGround(event.clientX, event.clientY);
+        const hit = this.raycastPlane(event.clientX, event.clientY, this.groundPlane);
         if (hit) {
           this.isMagnetDragging = true;
           this.crowd.setMagnet(true, hit.x, hit.z);
-          this.diorama.setMagnetIndicator(true, hit.x, hit.z);
+          this.diorama.setMagnetIndicator(true, hit.x, hit.z, 0xebb962);
         }
         return;
       }
 
-      // Check if user touched an individual karateka to pick them up and move them!
+      // Check if user touched an individual karateka to pick them up right under their finger!
       this.setPointerNDC(event.clientX, event.clientY);
       this.raycaster.setFromCamera(this.pointer, this.camera);
-      const pickedIdx = this.crowd.pickKarateka(this.raycaster.ray, 0.56);
+      const pickedIdx = this.crowd.pickKarateka(this.raycaster.ray, 0.72);
 
       if (pickedIdx !== -1) {
-        const groundHit = this.raycastGround(event.clientX, event.clientY);
-        const startX = groundHit ? groundHit.x : this.crowd.posX[pickedIdx];
-        const startZ = groundHit ? groundHit.z : this.crowd.posZ[pickedIdx];
+        const grabHit = this.raycastPlane(event.clientX, event.clientY, this.grabPlane);
+        const startX = grabHit ? grabHit.x : this.crowd.posX[pickedIdx];
+        const startZ = grabHit ? grabHit.z : this.crowd.posZ[pickedIdx];
         this.isGrabbingKarateka = true;
         this.controls.enabled = false;
-        this.crowd.grabKarateka(pickedIdx, startX, startZ);
-        this.diorama.setMagnetIndicator(true, startX, startZ);
+        const isAo = this.crowd.grabKarateka(pickedIdx, startX, startZ);
+        this.grabbedColor = isAo ? 0x2463d8 : 0xd93838;
+        this.diorama.setMagnetIndicator(
+          true,
+          this.crowd.posX[pickedIdx],
+          this.crowd.posZ[pickedIdx],
+          this.grabbedColor,
+        );
         return;
       }
 
@@ -177,19 +182,25 @@ export class Experience {
 
     this.onPointerMove = (event) => {
       if (this.isGrabbingKarateka && this.activePointers.size === 1) {
-        const hit = this.raycastGround(event.clientX, event.clientY);
+        // Intersect at the lifted karateka height so it stays glued 1:1 right under the user's finger!
+        const hit = this.raycastPlane(event.clientX, event.clientY, this.grabPlane);
         if (hit) {
           this.crowd.dragGrabbedKarateka(hit.x, hit.z);
-          this.diorama.setMagnetIndicator(true, hit.x, hit.z);
+          this.diorama.setMagnetIndicator(
+            true,
+            this.crowd.grabTargetX,
+            this.crowd.grabTargetZ,
+            this.grabbedColor,
+          );
         }
         return;
       }
 
       if (!this.magnetMode || !this.isMagnetDragging) return;
-      const hit = this.raycastGround(event.clientX, event.clientY);
+      const hit = this.raycastPlane(event.clientX, event.clientY, this.groundPlane);
       if (hit) {
         this.crowd.setMagnet(true, hit.x, hit.z);
-        this.diorama.setMagnetIndicator(true, hit.x, hit.z);
+        this.diorama.setMagnetIndicator(true, hit.x, hit.z, 0xebb962);
       }
     };
 
@@ -223,7 +234,6 @@ export class Experience {
       const dy = event.clientY - this.pointerDownPos.y;
       const elapsedTap = performance.now() - this.pointerDownTime;
 
-      // Distinguish quick tap from orbit gesture
       if (Math.hypot(dx, dy) > 12 || elapsedTap > 360) return;
 
       this.setPointerNDC(event.clientX, event.clientY);
@@ -236,7 +246,7 @@ export class Experience {
       );
       if (wheelHits.length > 0) {
         this.diorama.wheel.triggerSpinBoost();
-        this.diorama.spawnRipple(3.65, -1.65, 2.8, 0xffd57a);
+        this.diorama.spawnRipple(-5.55, -1.65, 3.0, 0xffd57a);
       }
     };
 
@@ -255,19 +265,18 @@ export class Experience {
   }
 
   updateCameraForViewport(applyImmediately = false) {
-    // Fit the full Piazza Brescia island + 7.6-unit Wheel height cleanly on both 9:16 mobile and desktop
     const vFov = THREE.MathUtils.degToRad(this.camera.fov);
     const tanHalfV = Math.tan(vFov / 2);
     const tanHalfH = tanHalfV * this.camera.aspect;
 
     const isPortrait = this.camera.aspect < 1;
-    const targetHalfWidth = isPortrait ? 8.45 : 8.5;
-    const targetHalfHeight = isPortrait ? 6.4 : 5.6;
+    const targetHalfWidth = isPortrait ? 10.6 : 10.8;
+    const targetHalfHeight = isPortrait ? 7.6 : 6.8;
 
     const distForWidth = targetHalfWidth / tanHalfH;
     const distForHeight = targetHalfHeight / tanHalfV;
     this.defaultDistance = Math.max(distForWidth, distForHeight);
-    this.controls.maxDistance = Math.max(36, this.defaultDistance * 1.65);
+    this.controls.maxDistance = Math.max(46, this.defaultDistance * 1.65);
 
     if (applyImmediately) {
       this.camera.position
@@ -295,11 +304,10 @@ export class Experience {
   }
 
   triggerHajime() {
-    this.diorama.spawnRipple(-0.35, 2.45, 3.2, 0xd93838);
+    this.diorama.spawnRipple(0.3, 3.95, 3.4, 0xd93838);
     this.crowd.triggerHajime((kx, kz) => {
-      // Celebratory dual Aka/Ao shockwave at the synchronized Kiai peak!
-      this.diorama.spawnRipple(kx - 0.55, kz, 3.4, 0xe03b3b);
-      this.diorama.spawnRipple(kx + 0.55, kz, 3.4, 0x2a6df0);
+      this.diorama.spawnRipple(kx - 0.8, kz, 3.8, 0xe03b3b);
+      this.diorama.spawnRipple(kx + 0.8, kz, 3.8, 0x2a6df0);
       this.diorama.wheel.triggerSpinBoost();
     });
   }

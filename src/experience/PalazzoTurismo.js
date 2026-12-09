@@ -1,67 +1,85 @@
 import * as THREE from 'three';
 
 /**
- * Architectural stylized model of Palazzo del Turismo (PalaInvent), Piazza Brescia 11,
- * Lido di Jesolo — steel vaulted roof ribs, recessed glass arena facade, cantilevered
- * canopy, entrance steps, and a warm glowing interior tatami hall visible through the glass.
+ * Faithful stylized architectural model of the real Palazzo del Turismo (PalaInvent)
+ * in Piazza Brescia, Lido di Jesolo (inspired directly by the aerial photo):
+ * - Warm peach-terracotta plaster walls & diagonal stepped side buttress wings
+ * - Parallel silver-gray barrel-vaulted metal roof bays flanking a dark flat central hall
+ * - Four corner stair/ventilation towers with dark corner glazing & white steel crowns
+ * - Front dark-slate foyer deck + iconic grand white travertine entrance staircase
+ * - Front-right elevated terrace with its signature concentric geometric square mosaic
  */
 export class PalazzoTurismo {
   constructor() {
     this.group = new THREE.Group();
-    this.group.position.set(-2.35, 0, -2.35);
+    this.group.position.set(1.55, 0, -2.35);
 
     this.disposables = [];
 
-    this.wallMat = this.track(
+    this.terracottaMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xf6f2ea,
+        color: 0xdfbda3,
         roughness: 0.92,
         metalness: 0.0,
       }),
     );
-    this.steelMat = this.track(
+    this.terracottaLightMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xeceae4,
-        roughness: 0.82,
-        metalness: 0.06,
+        color: 0xead0ba,
+        roughness: 0.92,
+        metalness: 0.0,
       }),
     );
-    this.mullionMat = this.track(
+    this.roofVaultMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0x3b434f,
+        color: 0xc9cdd1,
         roughness: 0.78,
-        metalness: 0.12,
+        metalness: 0.1,
+      }),
+    );
+    this.darkRoofMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0x3b424b,
+        roughness: 0.88,
+        metalness: 0.05,
       }),
     );
     this.glassMat = this.track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x60829e,
-        roughness: 0.12,
-        metalness: 0.15,
-        transparent: true,
-        opacity: 0.46,
+      new THREE.MeshStandardMaterial({
+        color: 0x365266,
+        emissive: new THREE.Color(0xffc978),
+        emissiveIntensity: 0.35,
+        roughness: 0.25,
+        metalness: 0.18,
       }),
     );
-    this.interiorGlowMat = this.track(
+    this.entranceGlowMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xfff0d4,
-        emissive: new THREE.Color(0xffca7a),
-        emissiveIntensity: 0.65,
-        roughness: 0.85,
-      }),
-    );
-    this.brassMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xd6a656,
+        color: 0xe2f5ff,
+        emissive: new THREE.Color(0x9ee0ff),
+        emissiveIntensity: 0.55,
         roughness: 0.3,
-        metalness: 0.72,
+      }),
+    );
+    this.travertineMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xede6da,
+        roughness: 0.94,
+        metalness: 0.0,
+      }),
+    );
+    this.steelCrownMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xe9ecee,
+        roughness: 0.8,
+        metalness: 0.08,
       }),
     );
 
-    this.buildArenaHall();
-    this.buildGlassFacadeAndInterior();
-    this.buildVaultedRoofRibs();
-    this.buildCanopyAndSteps();
+    this.buildMainArenaAndVaults();
+    this.buildSlopedWingsAndTowers();
+    this.buildFrontFoyerAndGrandStairs();
+    this.buildConcentricSquareTerrace();
   }
 
   track(resource) {
@@ -69,200 +87,260 @@ export class PalazzoTurismo {
     return resource;
   }
 
-  buildArenaHall() {
-    // Rear & side architectural enclosure leaving front (+Z) open for glass & interior glow
-    const backWall = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(6.3, 2.35, 0.32)),
-      this.wallMat,
-    );
-    backWall.position.set(0, 1.175, -1.94);
-    backWall.castShadow = true;
-    backWall.receiveShadow = true;
-    this.group.add(backWall);
+  createConcentricTerraceTexture() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
 
-    const sideWallGeo = this.track(new THREE.BoxGeometry(0.35, 2.35, 4.1));
-    for (const xSign of [-1, 1]) {
-      const side = new THREE.Mesh(sideWallGeo, this.wallMat);
-      side.position.set(xSign * 2.98, 1.175, 0);
-      side.castShadow = true;
-      side.receiveShadow = true;
-      this.group.add(side);
+    ctx.fillStyle = '#e7dfd3';
+    ctx.fillRect(0, 0, size, size);
+
+    // Iconic concentric dark-gray stone squares seen on the front-right Palazzo terrace
+    ctx.strokeStyle = '#6c6864';
+    ctx.lineWidth = 7;
+    for (let i = 0; i < 6; i++) {
+      const inset = 20 + i * 17;
+      ctx.strokeRect(inset, inset, size - inset * 2, size - inset * 2);
     }
 
-    // Subtle dark architectural base plinth band
-    const plinth = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(6.36, 0.24, 4.22)),
-      this.mullionMat,
-    );
-    plinth.position.set(0, 0.12, 0);
-    plinth.receiveShadow = true;
-    this.group.add(plinth);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return this.track(tex);
   }
 
-  buildGlassFacadeAndInterior() {
-    // Warm illuminated interior backdrop visible through the glass facade
-    const backGlow = new THREE.Mesh(
-      this.track(new THREE.PlaneGeometry(5.6, 2.05)),
-      this.interiorGlowMat,
+  buildMainArenaAndVaults() {
+    // Central main arena volume
+    const core = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(6.8, 1.95, 4.6)),
+      this.terracottaMat,
     );
-    backGlow.position.set(0, 1.18, -1.72);
-    this.group.add(backGlow);
+    core.position.set(0, 0.975, -0.55);
+    core.castShadow = true;
+    core.receiveShadow = true;
+    this.group.add(core);
 
-    // Interior arena floor + miniature competition tatami mats glowing warmly inside
-    const interiorFloor = new THREE.Mesh(
-      this.track(new THREE.PlaneGeometry(5.6, 3.6)),
-      this.interiorGlowMat,
+    // Recessed dark flat central roof skylight pad
+    const centralRoof = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(3.1, 0.14, 2.9)),
+      this.darkRoofMat,
     );
-    interiorFloor.rotation.x = -Math.PI * 0.5;
-    interiorFloor.position.set(0, 0.25, 0);
-    this.group.add(interiorFloor);
+    centralRoof.position.set(0, 1.98, -0.6);
+    centralRoof.receiveShadow = true;
+    this.group.add(centralRoof);
 
-    const matRed = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xd93838,
-        emissive: new THREE.Color(0xc22b2b),
-        emissiveIntensity: 0.25,
-        roughness: 0.7,
-      }),
+    // Parallel silver-gray curved barrel-vaulted roof bays (4 on left flank, 4 on right flank)
+    const vaultGeo = this.track(
+      new THREE.CylinderGeometry(0.46, 0.46, 2.35, 14, 1, false, 0, Math.PI),
     );
-    const matBlue = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x2463d8,
-        emissive: new THREE.Color(0x1b4fb8),
-        emissiveIntensity: 0.25,
-        roughness: 0.7,
-      }),
-    );
-    const tatamiGeo = this.track(new THREE.BoxGeometry(1.15, 0.04, 1.15));
-    for (let i = -1; i <= 1; i++) {
-      const mat = new THREE.Mesh(tatamiGeo, i % 2 === 0 ? matBlue : matRed);
-      mat.position.set(i * 1.55, 0.28, 0.35);
-      this.group.add(mat);
+    vaultGeo.rotateZ(Math.PI * 0.5);
+
+    const bayZPositions = [-2.2, -1.22, -0.24, 0.74];
+    for (const zPos of bayZPositions) {
+      // Left barrel vault
+      const leftVault = new THREE.Mesh(vaultGeo, this.roofVaultMat);
+      leftVault.scale.set(1, 0.78, 1);
+      leftVault.position.set(-2.35, 1.92, zPos);
+      leftVault.castShadow = true;
+      leftVault.receiveShadow = true;
+      this.group.add(leftVault);
+
+      // Right barrel vault
+      const rightVault = new THREE.Mesh(vaultGeo, this.roofVaultMat);
+      rightVault.scale.set(1, 0.78, 1);
+      rightVault.position.set(2.35, 1.92, zPos);
+      rightVault.castShadow = true;
+      rightVault.receiveShadow = true;
+      this.group.add(rightVault);
     }
-    this.interiorMats = [matRed, matBlue];
 
-    // Recessed glass curtain wall across the front facade
-    const glassPane = new THREE.Mesh(
-      this.track(new THREE.PlaneGeometry(5.64, 2.08)),
+    // Two wide rear barrel vaults spanning across the back arena roof
+    const backVaultGeo = this.track(
+      new THREE.CylinderGeometry(0.42, 0.42, 3.1, 14, 1, false, 0, Math.PI),
+    );
+    backVaultGeo.rotateZ(Math.PI * 0.5);
+    const backVault = new THREE.Mesh(backVaultGeo, this.roofVaultMat);
+    backVault.scale.set(1, 0.75, 1);
+    backVault.position.set(0, 1.96, -2.35);
+    backVault.castShadow = true;
+    this.group.add(backVault);
+  }
+
+  buildSlopedWingsAndTowers() {
+    // Signature diagonal sloped structural wing buttresses on outer left (-X) and right (+X)
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.lineTo(2.3, 0);
+    wingShape.lineTo(2.3, 1.85);
+    wingShape.lineTo(0, 1.05);
+    wingShape.closePath();
+
+    const wingGeo = this.track(
+      new THREE.ExtrudeGeometry(wingShape, {
+        depth: 0.48,
+        bevelEnabled: false,
+      }),
+    );
+    wingGeo.rotateY(Math.PI * 0.5);
+
+    for (const xPos of [-3.85, 3.38]) {
+      const wing = new THREE.Mesh(wingGeo, this.terracottaLightMat);
+      wing.position.set(xPos, 0, 1.45);
+      wing.castShadow = true;
+      wing.receiveShadow = true;
+      this.group.add(wing);
+    }
+
+    // Glass curtain inset on the visible right-east facade (as seen in the aerial photo)
+    const eastGlass = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(0.08, 1.15, 2.4)),
       this.glassMat,
     );
-    glassPane.position.set(0, 1.24, 1.96);
-    this.group.add(glassPane);
+    eastGlass.position.set(3.88, 1.02, -0.55);
+    this.group.add(eastGlass);
 
-    // Slim vertical steel mullions & horizontal transom bars
-    const mullionGeo = this.track(new THREE.BoxGeometry(0.055, 2.12, 0.08));
-    for (let i = -3; i <= 3; i++) {
-      const m = new THREE.Mesh(mullionGeo, this.mullionMat);
-      m.position.set(i * 0.92, 1.26, 1.98);
-      m.castShadow = true;
-      this.group.add(m);
-    }
+    // 4 iconic corner stair towers with dark glass vertical bands & white crown cages
+    const towerPositions = [
+      [-2.85, 1.65],
+      [0.45, 1.65],
+      [-2.55, -2.35],
+      [2.55, -2.35],
+    ];
+    const towerGeo = this.track(new THREE.BoxGeometry(0.95, 2.35, 0.95));
+    const towerGlassGeo = this.track(new THREE.BoxGeometry(0.55, 1.65, 0.99));
+    const crownGeo = this.track(new THREE.BoxGeometry(0.98, 0.24, 0.98));
 
-    const transomGeo = this.track(new THREE.BoxGeometry(5.72, 0.055, 0.09));
-    for (const yPos of [1.18, 2.26]) {
-      const t = new THREE.Mesh(transomGeo, this.mullionMat);
-      t.position.set(0, yPos, 1.98);
-      this.group.add(t);
-    }
-  }
+    for (const [tx, tz] of towerPositions) {
+      const tower = new THREE.Mesh(towerGeo, this.terracottaLightMat);
+      tower.position.set(tx, 1.175, tz);
+      tower.castShadow = true;
+      tower.receiveShadow = true;
+      this.group.add(tower);
 
-  buildVaultedRoofRibs() {
-    // Gently arched architectural roof shell spanning the arena
-    const archSpan = 6.55;
-    const archRise = 0.62;
-    const roofDepth = 4.42;
+      const glassBand = new THREE.Mesh(towerGlassGeo, this.glassMat);
+      glassBand.position.set(tx, 1.02, tz);
+      this.group.add(glassBand);
 
-    const shape = new THREE.Shape();
-    shape.moveTo(-archSpan * 0.5, 0);
-    shape.quadraticCurveTo(0, archRise * 2, archSpan * 0.5, 0);
-    shape.lineTo(archSpan * 0.5, 0.14);
-    shape.quadraticCurveTo(0, archRise * 2 + 0.14, -archSpan * 0.5, 0.14);
-    shape.closePath();
-
-    const roofGeo = this.track(
-      new THREE.ExtrudeGeometry(shape, {
-        depth: roofDepth,
-        bevelEnabled: false,
-        curveSegments: 20,
-      }),
-    );
-    roofGeo.translate(0, 2.32, -roofDepth * 0.5);
-
-    const roofMesh = new THREE.Mesh(roofGeo, this.steelMat);
-    roofMesh.castShadow = true;
-    roofMesh.receiveShadow = true;
-    this.group.add(roofMesh);
-
-    // 7 exposed sculptural white steel structural ribs arching over the roof
-    const ribGeo = this.track(
-      new THREE.ExtrudeGeometry(shape, {
-        depth: 0.11,
-        bevelEnabled: false,
-        curveSegments: 20,
-      }),
-    );
-    ribGeo.scale(1.015, 1.15, 1);
-
-    for (let i = 0; i < 7; i++) {
-      const z = THREE.MathUtils.lerp(-2.12, 2.12, i / 6);
-      const rib = new THREE.Mesh(ribGeo, this.wallMat);
-      rib.position.set(0, 2.33, z - 0.055);
-      rib.castShadow = true;
-      this.group.add(rib);
+      const crown = new THREE.Mesh(crownGeo, this.steelCrownMat);
+      crown.position.set(tx, 2.45, tz);
+      this.group.add(crown);
     }
   }
 
-  buildCanopyAndSteps() {
-    // Modern cantilevered entrance canopy projecting over Piazza Brescia
-    const canopy = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(3.5, 0.12, 1.05)),
-      this.wallMat,
+  buildFrontFoyerAndGrandStairs() {
+    // Front lower dark-roofed entrance foyer block
+    const foyer = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(4.1, 1.22, 1.65)),
+      this.terracottaMat,
     );
-    canopy.position.set(0, 1.28, 2.48);
-    canopy.castShadow = true;
-    canopy.receiveShadow = true;
-    this.group.add(canopy);
+    foyer.position.set(-1.2, 0.61, 2.15);
+    foyer.castShadow = true;
+    foyer.receiveShadow = true;
+    this.group.add(foyer);
 
-    // Warm architectural brass trim along the canopy edge
-    const trim = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(3.54, 0.04, 0.05)),
-      this.brassMat,
+    const foyerRoof = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(4.18, 0.1, 1.72)),
+      this.darkRoofMat,
     );
-    trim.position.set(0, 1.28, 3.01);
-    this.group.add(trim);
+    foyerRoof.position.set(-1.2, 1.25, 2.15);
+    foyerRoof.receiveShadow = true;
+    this.group.add(foyerRoof);
 
-    // Two slim steel support columns under the canopy
-    const colGeo = this.track(new THREE.CylinderGeometry(0.045, 0.045, 1.24, 8));
-    for (const xSign of [-1, 1]) {
-      const col = new THREE.Mesh(colGeo, this.steelMat);
-      col.position.set(xSign * 1.55, 0.62, 2.86);
-      col.castShadow = true;
-      this.group.add(col);
+    // Bright glass entrance portal with crisp turquoise-white header band (exact detail from photo!)
+    const entranceGlass = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(1.45, 0.72, 0.08)),
+      this.entranceGlowMat,
+    );
+    entranceGlass.position.set(-1.75, 0.62, 2.98);
+    this.group.add(entranceGlass);
+
+    // Row of small square foyer facade windows
+    const winGeo = this.track(new THREE.BoxGeometry(0.26, 0.34, 0.06));
+    for (let i = 0; i < 4; i++) {
+      const w = new THREE.Mesh(winGeo, this.glassMat);
+      w.position.set(-0.62 + i * 0.42, 0.72, 2.98);
+      this.group.add(w);
     }
 
-    // Broad low travertine entrance steps
-    const step1 = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(3.9, 0.08, 0.72)),
-      this.wallMat,
-    );
-    step1.position.set(0, 0.04, 2.36);
-    step1.receiveShadow = true;
-    this.group.add(step1);
+    // Iconic wide white-travertine GRAND ENTRANCE STAIRCASE descending to Piazza Brescia!
+    const stairSteps = 6;
+    for (let s = 0; s < stairSteps; s++) {
+      const t = s / (stairSteps - 1);
+      const stepH = THREE.MathUtils.lerp(0.54, 0.09, t);
+      const stepZ = 3.12 + s * 0.24;
+      const step = new THREE.Mesh(
+        this.track(new THREE.BoxGeometry(1.65, stepH, 0.28)),
+        this.travertineMat,
+      );
+      step.position.set(-1.75, stepH * 0.5, stepZ);
+      step.castShadow = true;
+      step.receiveShadow = true;
+      this.group.add(step);
+    }
 
-    const step2 = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(3.4, 0.08, 0.44)),
-      this.wallMat,
+    // Subtle side balustrade walls flanking the grand staircase
+    const railShape = new THREE.Shape();
+    railShape.moveTo(0, 0);
+    railShape.lineTo(1.5, 0);
+    railShape.lineTo(0, 0.62);
+    railShape.closePath();
+    const railGeo = this.track(
+      new THREE.ExtrudeGeometry(railShape, { depth: 0.12, bevelEnabled: false }),
     );
-    step2.position.set(0, 0.12, 2.22);
-    step2.receiveShadow = true;
-    this.group.add(step2);
+    railGeo.rotateY(-Math.PI * 0.5);
+
+    for (const xOff of [-0.92, 0.8]) {
+      const rail = new THREE.Mesh(railGeo, this.travertineMat);
+      rail.position.set(-1.75 + xOff, 0, 3.0);
+      rail.castShadow = true;
+      this.group.add(rail);
+    }
+  }
+
+  buildConcentricSquareTerrace() {
+    // Signature elevated front-right terrace with concentric square mosaic floor
+    const terraceTex = this.createConcentricTerraceTexture();
+    const topMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: terraceTex,
+        roughness: 0.92,
+        metalness: 0.0,
+      }),
+    );
+
+    const terrace = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(2.65, 0.68, 2.15)),
+      [
+        this.terracottaLightMat,
+        this.terracottaLightMat,
+        topMat,
+        this.terracottaLightMat,
+        this.terracottaLightMat,
+        this.terracottaLightMat,
+      ],
+    );
+    terrace.position.set(2.15, 0.34, 2.12);
+    terrace.castShadow = true;
+    terrace.receiveShadow = true;
+    this.group.add(terrace);
+
+    // Subtle green planter terrace ledge on its far-right corner (just like the photo!)
+    const planter = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(0.95, 0.28, 0.65)),
+      this.track(
+        new THREE.MeshStandardMaterial({ color: 0x628446, roughness: 0.94 }),
+      ),
+    );
+    planter.position.set(3.45, 0.22, 2.65);
+    planter.castShadow = true;
+    planter.receiveShadow = true;
+    this.group.add(planter);
   }
 
   setNightFactor(factor) {
-    this.interiorGlowMat.emissiveIntensity = THREE.MathUtils.lerp(0.28, 1.55, factor);
-    for (const mat of this.interiorMats) {
-      mat.emissiveIntensity = THREE.MathUtils.lerp(0.12, 0.75, factor);
-    }
+    this.glassMat.emissiveIntensity = THREE.MathUtils.lerp(0.12, 1.3, factor);
+    this.entranceGlowMat.emissiveIntensity = THREE.MathUtils.lerp(0.28, 1.65, factor);
   }
 
   dispose() {
