@@ -89,22 +89,22 @@ export class JesoloDiorama {
     const topMat = this.track(
       new THREE.MeshStandardMaterial({
         map: pavingMap,
-        roughness: 0.86,
-        metalness: 0.02,
+        roughness: 0.96,
+        metalness: 0.0,
       }),
     );
     const edgeMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xdccfb9,
-        roughness: 0.8,
-        metalness: 0.03,
+        color: 0xded2bd,
+        roughness: 0.95,
+        metalness: 0.0,
       }),
     );
     const baseMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0x38342f,
-        roughness: 0.72,
-        metalness: 0.08,
+        color: 0x3a3631,
+        roughness: 0.92,
+        metalness: 0.02,
       }),
     );
 

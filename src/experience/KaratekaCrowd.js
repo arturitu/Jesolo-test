@@ -38,11 +38,11 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
   float angleX = 0.0;
   float angleZ = 0.0;
 
-  if (aPartId > 1.8 && aPartId < 2.2) {
-    // Left leg
+  if (aPartId > 1.8 && aPartId < 2.7) {
+    // Left leg + foot
     angleX = legSwing - kiaiFactor * 0.72;
-  } else if (aPartId > 2.8 && aPartId < 3.2) {
-    // Right leg
+  } else if (aPartId > 2.8 && aPartId < 3.7) {
+    // Right leg + foot
     angleX = -legSwing + kiaiFactor * 0.35;
   } else if (aPartId > 3.8 && aPartId < 4.7) {
     // Left arm + mitt
@@ -67,19 +67,19 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
 
   transformed = p + aPivot;
 
-  // Rei (bow) bends upper body forward around waist y = 0.15
-  if (bowFactor > 0.001 && (aPartId < 1.5 || aPartId > 3.5)) {
-    vec3 bp = transformed - vec3(0.0, 0.15, 0.0);
-    float bAngle = bowFactor * 0.72;
+  // Rei (bow) bends chibi upper body forward around waist y = 0.12
+  if (bowFactor > 0.001 && (aPartId < 1.5 || aPartId > 3.7)) {
+    vec3 bp = transformed - vec3(0.0, 0.12, 0.0);
+    float bAngle = bowFactor * 0.68;
     float cb = cos(bAngle);
     float sb = sin(bAngle);
     bp.yz = mat2(cb, -sb, sb, cb) * bp.yz;
-    transformed = bp + vec3(0.0, 0.15, 0.0);
+    transformed = bp + vec3(0.0, 0.12, 0.0);
   }
 
-  // Playful Lemming waddle tilt & bounce + shockwave/kiai vertical hop
-  float walkBounce = abs(sin(phase)) * 0.042 * walkAmp * (1.0 - bowFactor);
-  float waddle = sin(phase) * 0.075 * walkAmp * (1.0 - bowFactor);
+  // Playful chibi Lemming waddle tilt & bounce + shockwave/kiai vertical hop
+  float walkBounce = abs(sin(phase)) * 0.048 * walkAmp * (1.0 - bowFactor);
+  float waddle = sin(phase) * 0.095 * walkAmp * (1.0 - bowFactor);
   float cw = cos(waddle);
   float sw = sin(waddle);
   transformed.xy = mat2(cw, -sw, sw, cw) * transformed.xy;
@@ -91,23 +91,26 @@ export class KaratekaCrowd {
     this.count = count;
     this.geometry = createKaratekaGeometry();
 
-    // Per-instance GPU attributes
+    // Per-instance GPU attributes:
+    // aLook: vec3(team [0=Aka, 1=Ao], skinTone [0..1], hairTone [0..1])
     this.teamArray = new Float32Array(count);
+    this.lookArray = new Float32Array(count * 3);
     this.animArray = new Float32Array(count * 4);
 
     this.geometry.setAttribute(
-      'aTeam',
-      new THREE.InstancedBufferAttribute(this.teamArray, 1),
+      'aLook',
+      new THREE.InstancedBufferAttribute(this.lookArray, 3),
     );
     this.animAttr = new THREE.InstancedBufferAttribute(this.animArray, 4);
     this.animAttr.setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('aAnim', this.animAttr);
 
-    // PBR material with custom GPU limb animation + Aka/Ao team tinting
+    // Ultra-matte painted-clay / soft vinyl toy finish
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.52,
-      metalness: 0.04,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.22,
     });
 
     this.material.onBeforeCompile = (shader) => {
@@ -118,20 +121,55 @@ export class KaratekaCrowd {
           #include <common>
           attribute float aPartId;
           attribute vec3 aPivot;
-          attribute float aTeam;
+          attribute vec3 aLook;
           attribute vec4 aAnim;
+
+          vec3 sampleInclusiveSkin(float t) {
+            vec3 s0 = vec3(0.96, 0.83, 0.72); // fair warm
+            vec3 s1 = vec3(0.90, 0.72, 0.57); // light golden
+            vec3 s2 = vec3(0.80, 0.58, 0.42); // warm olive / tan
+            vec3 s3 = vec3(0.65, 0.43, 0.28); // caramel brown
+            vec3 s4 = vec3(0.47, 0.28, 0.18); // rich brown
+            vec3 s5 = vec3(0.30, 0.18, 0.12); // deep espresso
+            float u = clamp(t, 0.0, 1.0) * 5.0;
+            if (u < 1.0) return mix(s0, s1, u);
+            if (u < 2.0) return mix(s1, s2, u - 1.0);
+            if (u < 3.0) return mix(s2, s3, u - 2.0);
+            if (u < 4.0) return mix(s3, s4, u - 3.0);
+            return mix(s4, s5, u - 4.0);
+          }
+
+          vec3 sampleHairTone(float t) {
+            vec3 h0 = vec3(0.17, 0.15, 0.15); // soft matte black
+            vec3 h1 = vec3(0.27, 0.19, 0.15); // dark espresso
+            vec3 h2 = vec3(0.44, 0.28, 0.19); // warm chestnut
+            vec3 h3 = vec3(0.58, 0.34, 0.20); // auburn
+            vec3 h4 = vec3(0.76, 0.59, 0.35); // honey blonde
+            float u = clamp(t, 0.0, 1.0) * 4.0;
+            if (u < 1.0) return mix(h0, h1, u);
+            if (u < 2.0) return mix(h1, h2, u - 1.0);
+            if (u < 3.0) return mix(h2, h3, u - 2.0);
+            return mix(h3, h4, u - 3.0);
+          }
           `,
         )
         .replace(
           '#include <color_vertex>',
           /* glsl */ `
           #include <color_vertex>
-          // Tint obi belt (1.0) and WKF mitts (4.5, 5.5) with official Aka Red or Ao Blue
-          bool isTeamPart = (abs(aPartId - 1.0) < 0.15) || (abs(aPartId - 4.5) < 0.15) || (abs(aPartId - 5.5) < 0.15);
+          // Tint obi belt (1.0) and WKF mitts (4.5, 5.5) with matte Aka Red or Ao Blue
+          bool isTeamPart = (abs(aPartId - 1.0) < 0.12) || (abs(aPartId - 4.5) < 0.12) || (abs(aPartId - 5.5) < 0.12);
+          bool isSkinPart = (abs(aPartId - 0.5) < 0.12) || (abs(aPartId - 2.5) < 0.12) || (abs(aPartId - 3.5) < 0.12);
+          bool isHairPart = (abs(aPartId - 0.75) < 0.10);
+
           if (isTeamPart) {
-            vec3 akaRed = vec3(0.93, 0.14, 0.16);
-            vec3 aoBlue = vec3(0.09, 0.42, 0.96);
-            vColor.rgb = mix(akaRed, aoBlue, aTeam);
+            vec3 akaRed = vec3(0.88, 0.18, 0.20);
+            vec3 aoBlue = vec3(0.14, 0.42, 0.90);
+            vColor.rgb = mix(akaRed, aoBlue, aLook.x);
+          } else if (isSkinPart) {
+            vColor.rgb = sampleInclusiveSkin(aLook.y);
+          } else if (isHairPart) {
+            vColor.rgb = sampleHairTone(aLook.z);
           }
           `,
         )
@@ -222,6 +260,13 @@ export class KaratekaCrowd {
       const team = i % 2;
       this.teamArray[i] = team;
 
+      // Inclusive randomized skin & natural hair tone per athlete
+      const skinTone = Math.random();
+      const hairTone = Math.random();
+      this.lookArray[i * 3] = team;
+      this.lookArray[i * 3 + 1] = skinTone;
+      this.lookArray[i * 3 + 2] = hairTone;
+
       // Spawn safely outside obstacles
       let x = 0;
       let z = 2.0;
@@ -239,7 +284,7 @@ export class KaratekaCrowd {
       this.velZ[i] = Math.cos(angle) * 0.5;
       this.phase[i] = Math.random() * Math.PI * 2;
       this.baseSpeed[i] = 1.05 + Math.random() * 0.65;
-      this.scale[i] = 0.98 + Math.random() * 0.24;
+      this.scale[i] = 0.96 + Math.random() * 0.22;
       this.waypointIdx[i] = Math.floor(Math.random() * WAYPOINTS.length);
       this.dirSign[i] = Math.random() < 0.5 ? 1 : -1;
       this.hopY[i] = 0;
@@ -247,7 +292,7 @@ export class KaratekaCrowd {
       this.actionState[i] = 0;
     }
 
-    this.geometry.attributes.aTeam.needsUpdate = true;
+    this.geometry.attributes.aLook.needsUpdate = true;
   }
 
   isInsideObstacle(x, z, pad = 0) {

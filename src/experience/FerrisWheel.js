@@ -29,30 +29,30 @@ export class FerrisWheel {
     // Architectural materials
     this.steelMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xf7f6f2,
-        roughness: 0.32,
-        metalness: 0.18,
+        color: 0xf8f6f1,
+        roughness: 0.85,
+        metalness: 0.05,
       }),
     );
     this.deckMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xe6dfd2,
-        roughness: 0.78,
-        metalness: 0.04,
+        color: 0xe8e0d2,
+        roughness: 0.94,
+        metalness: 0.0,
       }),
     );
     this.accentMat = this.track(
       new THREE.MeshStandardMaterial({
         color: 0xd8a85a,
-        roughness: 0.3,
-        metalness: 0.65,
+        roughness: 0.62,
+        metalness: 0.25,
       }),
     );
     this.cabinShellMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xfaf9f5,
-        roughness: 0.28,
-        metalness: 0.12,
+        color: 0xfaf8f2,
+        roughness: 0.88,
+        metalness: 0.02,
       }),
     );
     this.cabinGlassMat = this.track(

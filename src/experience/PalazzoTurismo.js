@@ -14,23 +14,23 @@ export class PalazzoTurismo {
 
     this.wallMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xf4f1ea,
-        roughness: 0.62,
-        metalness: 0.05,
+        color: 0xf6f2ea,
+        roughness: 0.92,
+        metalness: 0.0,
       }),
     );
     this.steelMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xe6e8eb,
-        roughness: 0.34,
-        metalness: 0.35,
+        color: 0xeceae4,
+        roughness: 0.82,
+        metalness: 0.06,
       }),
     );
     this.mullionMat = this.track(
       new THREE.MeshStandardMaterial({
         color: 0x3b434f,
-        roughness: 0.45,
-        metalness: 0.45,
+        roughness: 0.78,
+        metalness: 0.12,
       }),
     );
     this.glassMat = this.track(
