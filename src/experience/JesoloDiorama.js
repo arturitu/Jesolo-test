@@ -24,6 +24,7 @@ export class JesoloDiorama {
     this.buildMediterraneanWoods();
     this.buildStreetlamps();
     this.buildTactileIndicators();
+    this.buildConfettiPool();
 
     // Exact solid surfaces used for fingertip landing raycasting (excludes invisible hitMesh, trees & ripples)
     this.landingTargets = [this.groundMesh, this.palazzo.group];
@@ -371,6 +372,85 @@ export class JesoloDiorama {
     this.group.add(this.magnetRing);
   }
 
+  buildConfettiPool() {
+    this.confettiCount = 240;
+    this.confettiCursor = 0;
+    const geo = this.track(new THREE.PlaneGeometry(0.088, 0.088));
+    const mat = this.track(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+      }),
+    );
+
+    this.confettiMesh = new THREE.InstancedMesh(geo, mat, this.confettiCount);
+    this.confettiMesh.frustumCulled = false;
+
+    this.cPos = new Float32Array(this.confettiCount * 3);
+    this.cVel = new Float32Array(this.confettiCount * 3);
+    this.cRot = new Float32Array(this.confettiCount * 3);
+    this.cSpin = new Float32Array(this.confettiCount * 3);
+    this.cAge = new Float32Array(this.confettiCount);
+    this.cLife = new Float32Array(this.confettiCount);
+    this.cActive = new Uint8Array(this.confettiCount);
+
+    this._cDummy = new THREE.Object3D();
+    this._cColor = new THREE.Color();
+
+    // Hide all pooled confetti pieces initially
+    this._cDummy.scale.setScalar(0);
+    this._cDummy.updateMatrix();
+    for (let i = 0; i < this.confettiCount; i++) {
+      this.confettiMesh.setMatrixAt(i, this._cDummy.matrix);
+      this.confettiMesh.setColorAt(i, this._cColor.setHex(0xffffff));
+    }
+    this.confettiMesh.instanceMatrix.needsUpdate = true;
+    this.confettiMesh.instanceColor.needsUpdate = true;
+    this.group.add(this.confettiMesh);
+  }
+
+  /**
+   * Pops a joyful "Tada!" fountain of 12 matte geometric mini-confetti tiles
+   * in the winning team color + warm gold + chalk white right above a conversion!
+   */
+  spawnConfetti(x, y, z, isAo, count = 12) {
+    const teamHex = isAo ? 0x226ef0 : 0xe83038;
+    const palette = [teamHex, teamHex, teamHex, 0xf3c34e, 0xfcfaf5];
+
+    for (let k = 0; k < count; k++) {
+      const idx = this.confettiCursor;
+      this.confettiCursor = (this.confettiCursor + 1) % this.confettiCount;
+      const b = idx * 3;
+
+      const angle = (k / count) * Math.PI * 2 + Math.random() * 0.5;
+      const spread = 0.85 + Math.random() * 1.45;
+
+      this.cPos[b] = x + Math.cos(angle) * 0.08;
+      this.cPos[b + 1] = y + 0.44;
+      this.cPos[b + 2] = z + Math.sin(angle) * 0.08;
+
+      this.cVel[b] = Math.cos(angle) * spread;
+      this.cVel[b + 1] = 2.6 + Math.random() * 1.9;
+      this.cVel[b + 2] = Math.sin(angle) * spread;
+
+      this.cRot[b] = Math.random() * Math.PI * 2;
+      this.cRot[b + 1] = Math.random() * Math.PI * 2;
+      this.cRot[b + 2] = Math.random() * Math.PI * 2;
+
+      this.cSpin[b] = (Math.random() - 0.5) * 14;
+      this.cSpin[b + 1] = (Math.random() - 0.5) * 14;
+      this.cSpin[b + 2] = (Math.random() - 0.5) * 14;
+
+      this.cAge[idx] = 0;
+      this.cLife[idx] = 0.65 + Math.random() * 0.35;
+      this.cActive[idx] = 1;
+
+      const hex = palette[k % palette.length];
+      this.confettiMesh.setColorAt(idx, this._cColor.setHex(hex));
+    }
+    this.confettiMesh.instanceColor.needsUpdate = true;
+  }
+
   spawnRipple(x, z, maxScale = 2.0, colorHex = 0xe8b55d, y = 0) {
     const r = this.ripples[this.rippleCursor];
     this.rippleCursor = (this.rippleCursor + 1) % this.ripples.length;
@@ -417,6 +497,53 @@ export class JesoloDiorama {
     if (this.magnetRing.visible) {
       const pulse = 1 + Math.sin(elapsed * 8) * 0.08;
       this.magnetRing.scale.setScalar(pulse);
+    }
+
+    // Update pooled mini-confetti bursts
+    let confettiDirty = false;
+    const d = this._cDummy;
+    const drag = Math.exp(-2.2 * delta);
+
+    for (let i = 0; i < this.confettiCount; i++) {
+      if (!this.cActive[i]) continue;
+      confettiDirty = true;
+
+      this.cAge[i] += delta;
+      const t = this.cAge[i] / this.cLife[i];
+      if (t >= 1) {
+        this.cActive[i] = 0;
+        d.scale.setScalar(0);
+        d.updateMatrix();
+        this.confettiMesh.setMatrixAt(i, d.matrix);
+        continue;
+      }
+
+      const b = i * 3;
+      this.cVel[b] *= drag;
+      this.cVel[b + 2] *= drag;
+      this.cVel[b + 1] -= 9.8 * delta;
+
+      this.cPos[b] += this.cVel[b] * delta;
+      this.cPos[b + 1] += this.cVel[b + 1] * delta;
+      this.cPos[b + 2] += this.cVel[b + 2] * delta;
+
+      this.cRot[b] += this.cSpin[b] * delta;
+      this.cRot[b + 1] += this.cSpin[b + 1] * delta;
+      this.cRot[b + 2] += this.cSpin[b + 2] * delta;
+
+      const popIn = Math.min(t / 0.1, 1);
+      const fadeOut = t > 0.62 ? 1 - (t - 0.62) / 0.38 : 1;
+      const s = popIn * fadeOut;
+
+      d.position.set(this.cPos[b], this.cPos[b + 1], this.cPos[b + 2]);
+      d.rotation.set(this.cRot[b], this.cRot[b + 1], this.cRot[b + 2]);
+      d.scale.setScalar(s);
+      d.updateMatrix();
+      this.confettiMesh.setMatrixAt(i, d.matrix);
+    }
+
+    if (confettiDirty) {
+      this.confettiMesh.instanceMatrix.needsUpdate = true;
     }
   }
 

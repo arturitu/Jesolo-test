@@ -134,10 +134,11 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
   float action = anim.z;
   float hop = anim.w;
 
-  float bowFactor   = clamp(1.0 - abs(action - 1.0) * 1.8, 0.0, 1.0);
-  float punchFactor = clamp(1.0 - abs(action - 2.0) * 1.8, 0.0, 1.0);
-  float kickFactor  = clamp(1.0 - abs(action - 3.0) * 1.8, 0.0, 1.0);
-  float grabFactor  = clamp(1.0 - abs(action - 4.0) * 1.8, 0.0, 1.0);
+  // Action IDs ordered so walk (0) <-> punch (1) <-> kick (2) NEVER pass through bow (4) or grabbed (3)!
+  float punchFactor = clamp(1.0 - abs(action - 1.0) * 1.8, 0.0, 1.0);
+  float kickFactor  = clamp(1.0 - abs(action - 2.0) * 1.8, 0.0, 1.0);
+  float grabFactor  = clamp(1.0 - abs(action - 3.0) * 1.8, 0.0, 1.0);
+  float bowFactor   = clamp(1.0 - abs(action - 4.0) * 1.8, 0.0, 1.0);
   float fightFactor = clamp(punchFactor + kickFactor, 0.0, 1.0);
   float walkMask    = (1.0 - bowFactor) * (1.0 - fightFactor) * (1.0 - grabFactor);
 
@@ -547,6 +548,7 @@ export class KaratekaCrowd {
     this.grabTargetY = surfaceY + GRAB_LIFT_Y;
     this.grabHoverCabin = -1;
     this.hopY[index] = GRAB_LIFT_Y;
+    this.actionState[index] = 3.0;
     return {
       isAo: this.teamArray[index] > 0.5,
       x,
@@ -651,6 +653,7 @@ export class KaratekaCrowd {
     this.heroTimer[idx] = 5.5;
     this.convertCooldown[idx] = 5.5;
     this.pressure[idx] = 0;
+    this.actionState[idx] = 0.0;
 
     const myTeam = this.teamArray[idx];
     for (let j = 0; j < this.count; j++) {
@@ -883,11 +886,7 @@ export class KaratekaCrowd {
         this.posY[i] = THREE.MathUtils.lerp(this.posY[i], targetSurfaceY, followT);
         this.hopY[i] = THREE.MathUtils.lerp(this.hopY[i], targetHop, followT);
         this.hopVel[i] = 0;
-        this.actionState[i] = THREE.MathUtils.lerp(
-          this.actionState[i],
-          4.0,
-          1 - Math.exp(-18 * delta),
-        );
+        this.actionState[i] = 3.0;
 
         const h = this.heading[i];
         const sinH = Math.sin(h);
@@ -918,17 +917,16 @@ export class KaratekaCrowd {
         this.posZ[i] = this._cabinPos.z;
         this.phase[i] += delta * 6.0;
 
-        const targetAct =
-          this.celebrateTimer > 0 || this.mode === 'BOW'
-            ? 1.0
-            : this.fightStyle[i] === 1
-              ? 3.0
-              : 2.0;
-        this.actionState[i] = THREE.MathUtils.lerp(
-          this.actionState[i],
-          targetAct,
-          1 - Math.exp(-10 * delta),
-        );
+        if (this.celebrateTimer > 0) {
+          this.actionState[i] = 4.0;
+        } else {
+          const targetAct = this.fightStyle[i] === 1 ? 2.0 : 1.0;
+          this.actionState[i] = THREE.MathUtils.lerp(
+            this.actionState[i],
+            targetAct,
+            1 - Math.exp(-10 * delta),
+          );
+        }
 
         if (this.hopY[i] > 0 || this.hopVel[i] > 0) {
           this.hopVel[i] -= 16.5 * delta;
@@ -1051,7 +1049,10 @@ export class KaratekaCrowd {
         // Joyful synchronized victory Rei bow & occasional celebratory hops!
         vx *= 0.85;
         vz *= 0.85;
-        targetAction = this.celebrateTimer < 1.5 ? 1.0 : 2.0;
+        targetAction = this.celebrateTimer < 1.5 ? 4.0 : 1.0;
+        if (targetAction === 4.0) {
+          this.actionState[i] = 4.0;
+        }
         if (this.hopY[i] === 0 && Math.random() < delta * 0.9) {
           this.hopVel[i] = 2.0 + Math.random() * 0.9;
         }
@@ -1085,7 +1086,8 @@ export class KaratekaCrowd {
           this.formHeading[i],
           1 - Math.exp(-12 * delta),
         );
-        targetAction = 1.0;
+        targetAction = 4.0;
+        this.actionState[i] = 4.0;
       } else if (this.mode === 'CHARGE') {
         const isAo = myTeam > 0.5;
         maxSpeed = 4.2;
@@ -1129,7 +1131,7 @@ export class KaratekaCrowd {
             vz *= 0.84;
 
             const kickBurst = Math.sin(this.phase[i] * 0.4 + i) > 0.45;
-            targetAction = this.fightStyle[i] === 1 || kickBurst ? 3.0 : 2.0;
+            targetAction = this.fightStyle[i] === 1 || kickBurst ? 2.0 : 1.0;
 
             this.strikeCooldown[i] -= delta;
             if (this.strikeCooldown[i] <= 0) {

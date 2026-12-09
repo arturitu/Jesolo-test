@@ -9,70 +9,42 @@
     <meta name="theme-color" content="#7aa6d4" />
     <meta
       name="description"
-      content="Diorama 3D interactivo de Piazza Brescia (Lido di Jesolo): Wheel of Venice, Palazzo del Turismo y 240 mini karatekas Rojos vs Azules con mecánica Dominó 2v1."
+      content="Diorama 3D interactivo de Piazza Brescia (Lido di Jesolo): Wheel of Venice, Palazzo del Turismo y 240 mini karatekas Rojos vs Azules."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
-    <title>Jesolo · Piazza Brescia — Mini Karatekas</title>
+    <title>Jesolo · Piazza Brescia</title>
   </head>
   <body>
     <main class="viewport">
-      <div class="balance-bar" aria-label="Balance Rojos frente a Azules">
-        <div id="balance-red" class="balance-red" style="width: 50%"></div>
-        <div class="balance-divider"></div>
-        <div id="balance-blue" class="balance-blue"></div>
-      </div>
-
       <canvas
         id="webgl-canvas"
         aria-label="Diorama 3D interactivo de Piazza Brescia en Lido di Jesolo"
       ></canvas>
 
-      <header class="hud-top">
-        <div class="brand">
-          <h1>Jesolo · Piazza Brescia</h1>
-          <p class="subtitle">240 instanced karatekas · mobile experiment</p>
+      <div class="top-hud">
+        <div class="balance-bar" aria-label="Balance Rojos frente a Azules">
+          <div id="balance-red" class="balance-red" style="width: 50%"></div>
+          <div class="balance-divider"></div>
+          <div id="balance-blue" class="balance-blue"></div>
         </div>
 
-        <div class="telemetry">
-          <span id="fps-counter" class="fps-badge" aria-live="off">-- FPS</span>
-          <button
-            id="btn-reset"
-            type="button"
-            class="icon-pill"
-            aria-label="Reiniciar partida 50/50"
-            title="Reiniciar"
-          >
-            ↺
-          </button>
-          <button
-            id="btn-clean"
-            type="button"
-            class="icon-pill"
-            aria-label="Ocultar interfaz para grabar vídeo"
-            aria-pressed="false"
-            title="Modo grabación limpia"
-          >
-            Rec
-          </button>
-        </div>
-      </header>
-
-      <p id="gesture-hint" class="gesture-hint">
-        Crea superioridad 2v1 arrastrando karatekas para convertir rivales
-      </p>
+        <button
+          id="btn-reset"
+          type="button"
+          class="reset-btn"
+          aria-label="Reiniciar partida"
+          title="Reiniciar"
+        >
+          ↺
+        </button>
+      </div>
 
       <button
         id="victory-pill"
         type="button"
         class="victory-pill"
         hidden
-        aria-label="Reiniciar nueva partida"
+        aria-label="Nueva partida"
       >
         <span id="victory-dot" class="victory-dot"></span>
         <span>↺</span>

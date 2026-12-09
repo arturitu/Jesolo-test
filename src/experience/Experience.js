@@ -58,15 +58,21 @@ export class Experience {
     this.lastConvertRippleTime = 0;
     this.crowd = new KaratekaCrowd(240, this.diorama.wheel, {
       onConvert: (x, y, z, isAo) => {
+        this.diorama.spawnConfetti(x, y, z, isAo, 12);
         const now = performance.now();
         if (now - this.lastConvertRippleTime >= 85) {
           this.lastConvertRippleTime = now;
-          this.diorama.spawnRipple(x, z, 0.82, isAo ? 0x2463d8 : 0xd93838, y);
+          this.diorama.spawnRipple(x, z, 0.85, isAo ? 0x2463d8 : 0xd93838, y);
         }
       },
       onBalanceChange: (balance) => {
         if (balance.winner) {
+          const isBlue = balance.winner === 'blue';
           this.diorama.wheel.triggerSpinBoost();
+          this.diorama.spawnConfetti(-3.2, 0.2, 3.2, isBlue, 24);
+          this.diorama.spawnConfetti(1.2, 2.2, -1.8, isBlue, 24);
+          this.diorama.spawnConfetti(3.5, 0.2, 3.8, isBlue, 24);
+          this.diorama.spawnConfetti(-5.4, 4.5, -1.5, isBlue, 24);
         }
         this.callbacks.onBalanceChange?.(balance);
       },
