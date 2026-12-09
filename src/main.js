@@ -40,7 +40,7 @@ btnMagnet.addEventListener('click', () => {
   viewport.classList.toggle('is-magnet', isMagnet);
   btnMagnet.classList.toggle('is-active', isMagnet);
   btnMagnet.setAttribute('aria-pressed', String(isMagnet));
-  magnetNameEl.textContent = isMagnet ? 'Imán' : 'Orbitar';
+  magnetNameEl.textContent = isMagnet ? 'Imán' : 'Agarrar';
 });
 
 btnHajime.addEventListener('click', () => {

@@ -6,111 +6,140 @@ const BOUNDS = { minX: -6.3, maxX: 6.3, minZ: -5.05, maxZ: 5.05 };
 const PALAZZO_BOX = { minX: -5.8, maxX: 1.1, minZ: -4.85, maxZ: 0.12 };
 const WHEEL_CIRCLE = { x: 3.65, z: -1.65, r: 2.02 };
 
-// Lemming loop waypoints circulating Piazza Brescia
-const WAYPOINTS = [
-  { x: -2.35, z: 0.7 }, // Palazzo del Turismo entrance
-  { x: 0.45, z: 1.55 }, // Center walkway
-  { x: 3.1, z: 1.05 }, // Wheel of Venice boarding approach
-  { x: 5.55, z: -0.6 }, // East promenade beside wheel
-  { x: 4.5, z: 3.35 }, // Southeast piazza plaza
-  { x: 0.9, z: 3.85 }, // Front tatami south edge
-  { x: -2.15, z: 2.35 }, // Outdoor tatami west
-  { x: -4.65, z: 1.65 }, // West piazza walkway
+// Center skirmish zones across Piazza Brescia so Red & Blue naturally keep colliding
+const ARENA_CENTERS = [
+  { x: -0.35, z: 2.45 }, // Main outdoor tatami
+  { x: -2.6, z: 1.8 },   // Palazzo del Turismo forecourt
+  { x: 2.8, z: 2.1 },    // Wheel of Venice plaza
+  { x: 0.8, z: 3.6 },    // South promenade
 ];
 
+const SHADER_HELPERS = /* glsl */ `
+  vec2 rot2(vec2 v, float a) {
+    float c = cos(a);
+    float s = sin(a);
+    return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+  }
+`;
+
+/**
+ * GPU vertex animation (explicit right-handed rot2 so +Z is strictly forward):
+ *  - aAnim.x: phase
+ *  - aAnim.y: walk amplitude [0..1.35]
+ *  - aAnim.z: action state
+ *      0 = walk / charge
+ *      1 = Rei (forward bow leaning torso & head toward +Z)
+ *      2 = Kumite rapid punches (alternating forward jabs along +Z)
+ *      3 = Mae-geri front kick (forward kick along +Z + guard)
+ *      4 = Grabbed midair wiggle (playful kicking & waving arms when lifted by finger)
+ *  - aAnim.w: vertical elevation / hop height
+ */
 const SHADER_VERTEX_DEFORM = /* glsl */ `
-  vec4 anim = aAnim; // x: phase, y: speed, z: action (0=walk, 1=bow, 2=kiai), w: hop
+  vec4 anim = aAnim;
   float phase = anim.x;
   float walkAmp = clamp(anim.y, 0.0, 1.35);
   float action = anim.z;
   float hop = anim.w;
 
-  float bowFactor = clamp(1.0 - abs(action - 1.0) * 2.0, 0.0, 1.0);
-  float kiaiFactor = clamp(1.0 - abs(action - 2.0) * 2.0, 0.0, 1.0);
+  float bowFactor   = clamp(1.0 - abs(action - 1.0) * 1.8, 0.0, 1.0);
+  float punchFactor = clamp(1.0 - abs(action - 2.0) * 1.8, 0.0, 1.0);
+  float kickFactor  = clamp(1.0 - abs(action - 3.0) * 1.8, 0.0, 1.0);
+  float grabFactor  = clamp(1.0 - abs(action - 4.0) * 1.8, 0.0, 1.0);
+  float fightFactor = clamp(punchFactor + kickFactor, 0.0, 1.0);
+  float walkMask    = (1.0 - bowFactor) * (1.0 - fightFactor) * (1.0 - grabFactor);
 
-  // Local limb articulation around joint pivots
   vec3 p = transformed - aPivot;
 
-  // Walking swing angles
-  float legSwing = sin(phase) * 0.62 * walkAmp * (1.0 - bowFactor);
-  float armSwing = -sin(phase) * 0.55 * walkAmp * (1.0 - bowFactor);
+  float legSwing = sin(phase) * 0.65 * walkAmp * walkMask;
+  float armSwing = -sin(phase) * 0.55 * walkAmp * walkMask;
+
+  // Combat pulses
+  float punchWave  = sin(phase * 2.5);
+  float leftPunch  = max(0.0, punchWave) * punchFactor;
+  float rightPunch = max(0.0, -punchWave) * punchFactor;
+  float kickWave   = max(0.0, sin(phase * 1.9)) * kickFactor;
+
+  // Excited midair wiggle when grabbed by user's finger
+  float wiggle = sin(phase * 3.2) * grabFactor;
 
   float angleX = 0.0;
   float angleZ = 0.0;
 
   if (aPartId > 1.8 && aPartId < 2.7) {
-    // Left leg + foot
-    angleX = legSwing - kiaiFactor * 0.72;
+    // Left leg + foot (p.y < 0 -> negative angleX swings forward toward +Z)
+    angleX = legSwing - fightFactor * 0.22 + wiggle * 0.72;
   } else if (aPartId > 2.8 && aPartId < 3.7) {
-    // Right leg + foot
-    angleX = -legSwing + kiaiFactor * 0.35;
+    // Right leg + foot (front kick swings cleanly forward along +Z)
+    angleX = -legSwing + fightFactor * 0.18 - kickWave * 1.5 - wiggle * 0.72;
   } else if (aPartId > 3.8 && aPartId < 4.7) {
     // Left arm + mitt
-    angleX = armSwing - kiaiFactor * 1.45;
-    angleZ = -kiaiFactor * 0.18;
+    angleX = armSwing - fightFactor * 0.85 - leftPunch * 0.88 - grabFactor * 1.1;
+    angleZ = -fightFactor * 0.16 - grabFactor * (0.45 + wiggle * 0.35);
   } else if (aPartId > 4.8 && aPartId < 5.7) {
     // Right arm + mitt
-    angleX = -armSwing - kiaiFactor * 0.85;
-    angleZ = kiaiFactor * 0.22;
+    angleX = -armSwing - fightFactor * 0.85 - rightPunch * 0.92 - grabFactor * 1.1;
+    angleZ = fightFactor * 0.16 + grabFactor * (0.45 - wiggle * 0.35);
   }
 
   if (abs(angleX) > 0.001) {
-    float c = cos(angleX);
-    float s = sin(angleX);
-    p.yz = mat2(c, -s, s, c) * p.yz;
+    p.yz = rot2(p.yz, angleX);
   }
   if (abs(angleZ) > 0.001) {
-    float c = cos(angleZ);
-    float s = sin(angleZ);
-    p.xy = mat2(c, -s, s, c) * p.xy;
+    p.xy = rot2(p.xy, angleZ);
   }
 
   transformed = p + aPivot;
 
-  // Rei (bow) bends chibi upper body forward around waist y = 0.12
+  // Rei bow: positive angle rotates +Y head/torso FORWARD toward +Z (facing opponent!)
   if (bowFactor > 0.001 && (aPartId < 1.5 || aPartId > 3.7)) {
     vec3 bp = transformed - vec3(0.0, 0.12, 0.0);
-    float bAngle = bowFactor * 0.68;
-    float cb = cos(bAngle);
-    float sb = sin(bAngle);
-    bp.yz = mat2(cb, -sb, sb, cb) * bp.yz;
+    bp.yz = rot2(bp.yz, bowFactor * 0.92);
     transformed = bp + vec3(0.0, 0.12, 0.0);
   }
 
-  // Playful chibi Lemming waddle tilt & bounce + shockwave/kiai vertical hop
-  float walkBounce = abs(sin(phase)) * 0.048 * walkAmp * (1.0 - bowFactor);
-  float waddle = sin(phase) * 0.095 * walkAmp * (1.0 - bowFactor);
-  float cw = cos(waddle);
-  float sw = sin(waddle);
-  transformed.xy = mat2(cw, -sw, sw, cw) * transformed.xy;
-  transformed.y += walkBounce + hop;
+  // Dynamic torso lean & twist during punches/kicks
+  if (fightFactor > 0.001 && (aPartId < 1.5 || aPartId > 3.7)) {
+    vec3 fp = transformed - vec3(0.0, 0.12, 0.0);
+    float leanX = (punchFactor * 0.16) - (kickWave * 0.22);
+    fp.yz = rot2(fp.yz, leanX);
+    float twistY = punchWave * 0.24 * punchFactor;
+    fp.xz = rot2(fp.xz, twistY);
+    transformed = fp + vec3(0.0, 0.12, 0.0);
+  }
+
+  // Cute chibi waddle + rhythmic sparring bounce + grab sway + vertical hop/lift
+  float walkBounce = abs(sin(phase)) * 0.048 * walkAmp * walkMask;
+  float fightBounce = abs(sin(phase * 1.9)) * 0.038 * fightFactor;
+  float waddle = sin(phase) * 0.09 * walkAmp * walkMask + wiggle * 0.14;
+  transformed.xy = rot2(transformed.xy, waddle);
+  transformed.y += walkBounce + fightBounce + hop;
 `;
 
 export class KaratekaCrowd {
   constructor(count = 400) {
-    this.count = count;
+    this.count = count % 2 === 0 ? count : count - 1;
     this.geometry = createKaratekaGeometry();
 
     // Per-instance GPU attributes:
-    // aLook: vec3(team [0=Aka, 1=Ao], skinTone [0..1], hairTone [0..1])
-    this.teamArray = new Float32Array(count);
-    this.lookArray = new Float32Array(count * 3);
-    this.animArray = new Float32Array(count * 4);
+    // aLook: vec2(team [0=Aka Red, 1=Ao Blue], smoothToneT [0..1])
+    this.teamArray = new Float32Array(this.count);
+    this.lookArray = new Float32Array(this.count * 2);
+    this.animArray = new Float32Array(this.count * 4);
 
     this.geometry.setAttribute(
       'aLook',
-      new THREE.InstancedBufferAttribute(this.lookArray, 3),
+      new THREE.InstancedBufferAttribute(this.lookArray, 2),
     );
     this.animAttr = new THREE.InstancedBufferAttribute(this.animArray, 4);
     this.animAttr.setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('aAnim', this.animAttr);
 
-    // Ultra-matte painted-clay / soft vinyl toy finish
+    // Ultra-matte designer clay / vinyl toy finish
     this.material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.94,
+      roughness: 0.95,
       metalness: 0.0,
-      envMapIntensity: 0.22,
+      envMapIntensity: 0.18,
     });
 
     this.material.onBeforeCompile = (shader) => {
@@ -121,16 +150,17 @@ export class KaratekaCrowd {
           #include <common>
           attribute float aPartId;
           attribute vec3 aPivot;
-          attribute vec3 aLook;
+          attribute vec2 aLook;
           attribute vec4 aAnim;
+          ${SHADER_HELPERS}
 
-          vec3 sampleInclusiveSkin(float t) {
-            vec3 s0 = vec3(0.96, 0.83, 0.72); // fair warm
-            vec3 s1 = vec3(0.90, 0.72, 0.57); // light golden
-            vec3 s2 = vec3(0.80, 0.58, 0.42); // warm olive / tan
-            vec3 s3 = vec3(0.65, 0.43, 0.28); // caramel brown
-            vec3 s4 = vec3(0.47, 0.28, 0.18); // rich brown
-            vec3 s5 = vec3(0.30, 0.18, 0.12); // deep espresso
+          vec3 sampleCapsuleTone(float t) {
+            vec3 s0 = vec3(0.95, 0.85, 0.76);
+            vec3 s1 = vec3(0.89, 0.74, 0.61);
+            vec3 s2 = vec3(0.79, 0.60, 0.45);
+            vec3 s3 = vec3(0.65, 0.45, 0.31);
+            vec3 s4 = vec3(0.49, 0.31, 0.21);
+            vec3 s5 = vec3(0.34, 0.21, 0.15);
             float u = clamp(t, 0.0, 1.0) * 5.0;
             if (u < 1.0) return mix(s0, s1, u);
             if (u < 2.0) return mix(s1, s2, u - 1.0);
@@ -138,38 +168,21 @@ export class KaratekaCrowd {
             if (u < 4.0) return mix(s3, s4, u - 3.0);
             return mix(s4, s5, u - 4.0);
           }
-
-          vec3 sampleHairTone(float t) {
-            vec3 h0 = vec3(0.17, 0.15, 0.15); // soft matte black
-            vec3 h1 = vec3(0.27, 0.19, 0.15); // dark espresso
-            vec3 h2 = vec3(0.44, 0.28, 0.19); // warm chestnut
-            vec3 h3 = vec3(0.58, 0.34, 0.20); // auburn
-            vec3 h4 = vec3(0.76, 0.59, 0.35); // honey blonde
-            float u = clamp(t, 0.0, 1.0) * 4.0;
-            if (u < 1.0) return mix(h0, h1, u);
-            if (u < 2.0) return mix(h1, h2, u - 1.0);
-            if (u < 3.0) return mix(h2, h3, u - 2.0);
-            return mix(h3, h4, u - 3.0);
-          }
           `,
         )
         .replace(
           '#include <color_vertex>',
           /* glsl */ `
           #include <color_vertex>
-          // Tint obi belt (1.0) and WKF mitts (4.5, 5.5) with matte Aka Red or Ao Blue
           bool isTeamPart = (abs(aPartId - 1.0) < 0.12) || (abs(aPartId - 4.5) < 0.12) || (abs(aPartId - 5.5) < 0.12);
-          bool isSkinPart = (abs(aPartId - 0.5) < 0.12) || (abs(aPartId - 2.5) < 0.12) || (abs(aPartId - 3.5) < 0.12);
-          bool isHairPart = (abs(aPartId - 0.75) < 0.10);
+          bool isCapsulePart = (abs(aPartId - 0.5) < 0.12) || (abs(aPartId - 2.5) < 0.12) || (abs(aPartId - 3.5) < 0.12);
 
           if (isTeamPart) {
             vec3 akaRed = vec3(0.88, 0.18, 0.20);
             vec3 aoBlue = vec3(0.14, 0.42, 0.90);
             vColor.rgb = mix(akaRed, aoBlue, aLook.x);
-          } else if (isSkinPart) {
-            vColor.rgb = sampleInclusiveSkin(aLook.y);
-          } else if (isHairPart) {
-            vColor.rgb = sampleHairTone(aLook.z);
+          } else if (isCapsulePart) {
+            vColor.rgb = sampleCapsuleTone(aLook.y);
           }
           `,
         )
@@ -182,7 +195,7 @@ export class KaratekaCrowd {
         );
     };
 
-    // Matching depth material so jumping/animated shadows stay accurately detached
+    // Matching depth material so lifted/jumping shadows detach cleanly on the travertine plaza
     this.depthMaterial = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
     });
@@ -195,6 +208,7 @@ export class KaratekaCrowd {
           attribute float aPartId;
           attribute vec3 aPivot;
           attribute vec4 aAnim;
+          ${SHADER_HELPERS}
           `,
         )
         .replace(
@@ -206,49 +220,54 @@ export class KaratekaCrowd {
         );
     };
 
-    this.mesh = new THREE.InstancedMesh(this.geometry, this.material, count);
+    this.mesh = new THREE.InstancedMesh(this.geometry, this.material, this.count);
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.mesh.customDepthMaterial = this.depthMaterial;
     this.mesh.frustumCulled = false;
 
-    // Agent simulation arrays (flat typed arrays for zero GC pause on mobile)
-    this.posX = new Float32Array(count);
-    this.posZ = new Float32Array(count);
-    this.velX = new Float32Array(count);
-    this.velZ = new Float32Array(count);
-    this.heading = new Float32Array(count);
-    this.phase = new Float32Array(count);
-    this.baseSpeed = new Float32Array(count);
-    this.scale = new Float32Array(count);
-    this.waypointIdx = new Uint8Array(count);
-    this.dirSign = new Int8Array(count); // +1 or -1 around the plaza loop
-    this.hopY = new Float32Array(count);
-    this.hopVel = new Float32Array(count);
-    this.formTargetX = new Float32Array(count);
-    this.formTargetZ = new Float32Array(count);
-    this.actionState = new Float32Array(count);
+    // Agent arrays
+    this.posX = new Float32Array(this.count);
+    this.posZ = new Float32Array(this.count);
+    this.velX = new Float32Array(this.count);
+    this.velZ = new Float32Array(this.count);
+    this.heading = new Float32Array(this.count);
+    this.phase = new Float32Array(this.count);
+    this.baseSpeed = new Float32Array(this.count);
+    this.scale = new Float32Array(this.count);
+    this.homeZone = new Uint8Array(this.count);
+    this.fightStyle = new Uint8Array(this.count); // 0 = puncher, 1 = kicker
+    this.hopY = new Float32Array(this.count);
+    this.hopVel = new Float32Array(this.count);
+    this.formTargetX = new Float32Array(this.count);
+    this.formTargetZ = new Float32Array(this.count);
+    this.formHeading = new Float32Array(this.count);
+    this.actionState = new Float32Array(this.count);
+    this.strikeCooldown = new Float32Array(this.count);
 
-    // Spatial hash grid for fast O(N) separation
-    this.cellSize = 0.55;
+    // Spatial hash grid for O(N) neighbor & opponent search
+    this.cellSize = 0.72;
     this.gridCols = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / this.cellSize) + 2;
     this.gridRows = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) / this.cellSize) + 2;
     this.gridHead = new Int32Array(this.gridCols * this.gridRows);
-    this.gridNext = new Int32Array(count);
+    this.gridNext = new Int32Array(this.count);
 
-    // Interactive states
-    this.rallyActive = false;
-    this.rallyTimer = 0;
-    this.rallyPos = new THREE.Vector2(0, 2.2);
+    // Individual grab-and-drag state
+    this.grabbedIndex = -1;
+    this.grabTargetX = 0;
+    this.grabTargetZ = 0;
+
+    // Optional whole-swarm magnet mode
     this.magnetActive = false;
     this.magnetPos = new THREE.Vector2(0, 2.2);
 
-    // Hajime choreography state machine: 'ROAM' | 'FORMING' | 'BOW' | 'KIAI'
+    // Global Hajime tournament choreography: 'ROAM' | 'FORMING' | 'BOW' | 'CHARGE'
     this.mode = 'ROAM';
     this.modeTimer = 0;
 
-    // Reusable dummy matrix helpers
     this._dummy = new THREE.Object3D();
+    this._rayPoint = new THREE.Vector3();
+    this._agentPos = new THREE.Vector3();
 
     this.initAgents();
     this.syncMatrices();
@@ -256,40 +275,37 @@ export class KaratekaCrowd {
 
   initAgents() {
     for (let i = 0; i < this.count; i++) {
-      // Alternate Aka (0) and Ao (1) evenly
+      // Two clear opposing teams: Aka Red (0) & Ao Blue (1)
       const team = i % 2;
       this.teamArray[i] = team;
+      this.lookArray[i * 2] = team;
+      this.lookArray[i * 2 + 1] = Math.random();
 
-      // Inclusive randomized skin & natural hair tone per athlete
-      const skinTone = Math.random();
-      const hairTone = Math.random();
-      this.lookArray[i * 3] = team;
-      this.lookArray[i * 3 + 1] = skinTone;
-      this.lookArray[i * 3 + 2] = hairTone;
-
-      // Spawn safely outside obstacles
+      // Spawn Aka slightly biased toward left & Ao toward right for instant Red vs Blue clash!
       let x = 0;
-      let z = 2.0;
+      let z = 2.2;
       for (let attempt = 0; attempt < 25; attempt++) {
-        x = THREE.MathUtils.lerp(BOUNDS.minX + 0.4, BOUNDS.maxX - 0.4, Math.random());
-        z = THREE.MathUtils.lerp(BOUNDS.minZ + 0.4, BOUNDS.maxZ - 0.4, Math.random());
-        if (!this.isInsideObstacle(x, z, 0.35)) break;
+        const minX = team === 0 ? BOUNDS.minX + 0.5 : -2.2;
+        const maxX = team === 0 ? 2.2 : BOUNDS.maxX - 0.5;
+        x = THREE.MathUtils.lerp(minX, maxX, Math.random());
+        z = THREE.MathUtils.lerp(0.35, BOUNDS.maxZ - 0.45, Math.random());
+        if (!this.isInsideObstacle(x, z, 0.4)) break;
       }
 
       this.posX[i] = x;
       this.posZ[i] = z;
-      const angle = Math.random() * Math.PI * 2;
-      this.heading[i] = angle;
-      this.velX[i] = Math.sin(angle) * 0.5;
-      this.velZ[i] = Math.cos(angle) * 0.5;
+      this.heading[i] = team === 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      this.velX[i] = (team === 0 ? 1 : -1) * 0.5;
+      this.velZ[i] = (Math.random() - 0.5) * 0.4;
       this.phase[i] = Math.random() * Math.PI * 2;
-      this.baseSpeed[i] = 1.05 + Math.random() * 0.65;
-      this.scale[i] = 0.96 + Math.random() * 0.22;
-      this.waypointIdx[i] = Math.floor(Math.random() * WAYPOINTS.length);
-      this.dirSign[i] = Math.random() < 0.5 ? 1 : -1;
+      this.baseSpeed[i] = 1.15 + Math.random() * 0.55;
+      this.scale[i] = 0.96 + Math.random() * 0.2;
+      this.homeZone[i] = Math.floor(Math.random() * ARENA_CENTERS.length);
+      this.fightStyle[i] = Math.random() < 0.38 ? 1 : 0;
       this.hopY[i] = 0;
       this.hopVel[i] = 0;
       this.actionState[i] = 0;
+      this.strikeCooldown[i] = 0.4 + Math.random() * 1.4;
     }
 
     this.geometry.attributes.aLook.needsUpdate = true;
@@ -311,34 +327,58 @@ export class KaratekaCrowd {
   }
 
   /**
-   * Drop a tactile rally beacon on the plaza and send a playful hop shockwave nearby.
+   * Finds the closest individual karateka under a touch/click ray so the user can pick them up!
    */
-  triggerRally(worldX, worldZ) {
-    this.mode = 'ROAM';
-    this.rallyActive = true;
-    this.rallyTimer = 5.0;
-    this.rallyPos.set(
-      THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.5, BOUNDS.maxX - 0.5),
-      THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.5, BOUNDS.maxZ - 0.5),
-    );
+  pickKarateka(ray, maxDistance = 0.58) {
+    let bestIdx = -1;
+    let bestRayDist = maxDistance;
+    let bestCamDist = Infinity;
 
-    // Playful hop impulse for karatekas near the tap
     for (let i = 0; i < this.count; i++) {
-      const dx = this.posX[i] - worldX;
-      const dz = this.posZ[i] - worldZ;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 3.6) {
-        const strength = 1 - dist / 3.6;
-        this.hopVel[i] = Math.max(this.hopVel[i], 2.1 + strength * 2.2);
+      this._agentPos.set(this.posX[i], 0.24 + this.hopY[i], this.posZ[i]);
+      ray.closestPointToPoint(this._agentPos, this._rayPoint);
+      const distToRay = this._rayPoint.distanceTo(this._agentPos);
+      if (distToRay < bestRayDist) {
+        const camDist = ray.origin.distanceTo(this._agentPos);
+        if (distToRay < bestRayDist - 0.08 || camDist < bestCamDist) {
+          bestRayDist = distToRay;
+          bestCamDist = camDist;
+          bestIdx = i;
+        }
       }
     }
+
+    return bestIdx;
+  }
+
+  grabKarateka(index, worldX, worldZ) {
+    this.grabbedIndex = index;
+    this.dragGrabbedKarateka(worldX, worldZ);
+  }
+
+  dragGrabbedKarateka(worldX, worldZ) {
+    if (this.grabbedIndex < 0) return;
+    this.grabTargetX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.3, BOUNDS.maxX - 0.3);
+    this.grabTargetZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.3, BOUNDS.maxZ - 0.3);
+  }
+
+  releaseGrabbedKarateka() {
+    if (this.grabbedIndex < 0) return null;
+    const idx = this.grabbedIndex;
+    this.grabbedIndex = -1;
+    // Give a small playful pop before dropping back into the plaza
+    this.hopVel[idx] = 0.9;
+    return {
+      x: this.posX[idx],
+      z: this.posZ[idx],
+      isAo: this.teamArray[idx] > 0.5,
+    };
   }
 
   setMagnet(active, worldX, worldZ) {
     this.magnetActive = active;
     if (active) {
       this.mode = 'ROAM';
-      this.rallyActive = false;
       this.magnetPos.set(
         THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.4, BOUNDS.maxX - 0.4),
         THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.4, BOUNDS.maxZ - 0.4),
@@ -347,26 +387,24 @@ export class KaratekaCrowd {
   }
 
   /**
-   * Triggers the signature X-video choreography:
-   * Aka (Red) & Ao (Blue) split into two opposing ranks on the tatami plaza,
-   * perform a synchronized Rei (bow), then a synchronized Kiai jump-punch!
+   * ¡Hajime! Red vs Blue Battle Formation:
+   * 1. FORMING: Red Team lines up on the left, Blue Team on the right facing each other.
+   * 2. BOW: Both armies perform a crisp FORWARD Rei bow toward each other!
+   * 3. CHARGE: Both teams sprint into the middle of Piazza Brescia for a massive Aka vs Ao brawl!
    */
-  triggerHajime(onKiaiPeak) {
-    this.onKiaiPeak = onKiaiPeak;
-    this.rallyActive = false;
+  triggerHajime(onChargeStart) {
+    this.onChargeStart = onChargeStart;
     this.magnetActive = false;
     this.mode = 'FORMING';
     this.modeTimer = 0;
-    this._kiaiBurstFired = false;
+    this._chargeBurstFired = false;
 
-    // Assign crisp grid slots on left (Aka Red) and right (Ao Blue) facing each other
     const half = Math.ceil(this.count / 2);
     const rows = 10;
-    const cols = Math.ceil(half / rows);
-    const spacingX = 0.34;
-    const spacingZ = 0.35;
-    const centerZ = 2.45;
+    const spacingX = 0.35;
+    const spacingZ = 0.36;
     const centerX = -0.35;
+    const centerZ = 2.45;
 
     let akaIdx = 0;
     let aoIdx = 0;
@@ -390,9 +428,11 @@ export class KaratekaCrowd {
         0.55,
         BOUNDS.maxZ - 0.35,
       );
+      this.formHeading[i] = isAo ? -Math.PI * 0.5 : Math.PI * 0.5;
 
-      // Small eager launch hop
-      this.hopVel[i] = 1.4 + Math.random() * 0.9;
+      if (i !== this.grabbedIndex) {
+        this.hopVel[i] = 1.2 + Math.random() * 0.7;
+      }
     }
   }
 
@@ -415,42 +455,73 @@ export class KaratekaCrowd {
   }
 
   update(delta) {
-    // Advance Hajime choreography phases
+    // Advance global Hajime sequence: FORMING -> BOW -> CHARGE -> ROAM (massive brawl!)
     if (this.mode !== 'ROAM') {
       this.modeTimer += delta;
-      if (this.mode === 'FORMING' && this.modeTimer >= 2.2) {
+      if (this.mode === 'FORMING' && this.modeTimer >= 1.95) {
         this.mode = 'BOW';
         this.modeTimer = 0;
       } else if (this.mode === 'BOW' && this.modeTimer >= 1.35) {
-        this.mode = 'KIAI';
+        this.mode = 'CHARGE';
         this.modeTimer = 0;
-        if (!this._kiaiBurstFired) {
-          this._kiaiBurstFired = true;
+        if (!this._chargeBurstFired) {
+          this._chargeBurstFired = true;
           for (let i = 0; i < this.count; i++) {
-            this.hopVel[i] = 3.5 + Math.random() * 0.9;
+            if (i === this.grabbedIndex) continue;
+            const isAo = this.teamArray[i] > 0.5;
+            this.hopVel[i] = 2.4 + Math.random() * 0.8;
+            this.velX[i] = (isAo ? -1 : 1) * 3.6;
           }
-          this.onKiaiPeak?.(-0.35, 2.45);
+          this.onChargeStart?.(-0.35, 2.45);
         }
-      } else if (this.mode === 'KIAI' && this.modeTimer >= 1.55) {
+      } else if (this.mode === 'CHARGE' && this.modeTimer >= 0.85) {
         this.mode = 'ROAM';
         this.modeTimer = 0;
-      }
-    }
-
-    if (this.rallyActive) {
-      this.rallyTimer -= delta;
-      if (this.rallyTimer <= 0) {
-        this.rallyActive = false;
       }
     }
 
     this.rebuildSpatialGrid();
 
     const invCell = 1 / this.cellSize;
-    const minSep = 0.27;
+    const minSep = 0.29;
     const minSepSq = minSep * minSep;
+    const engageDist = 0.58;
+    const seekDistSq = 2.6 * 2.6;
 
     for (let i = 0; i < this.count; i++) {
+      // --- INDIVIDUAL GRABBED KARATEKA ---
+      if (i === this.grabbedIndex) {
+        const followT = 1 - Math.exp(-16 * delta);
+        const prevX = this.posX[i];
+        const prevZ = this.posZ[i];
+        this.posX[i] = THREE.MathUtils.lerp(this.posX[i], this.grabTargetX, followT);
+        this.posZ[i] = THREE.MathUtils.lerp(this.posZ[i], this.grabTargetZ, followT);
+        this.velX[i] = (this.posX[i] - prevX) / Math.max(delta, 0.001);
+        this.velZ[i] = (this.posZ[i] - prevZ) / Math.max(delta, 0.001);
+        this.hopY[i] = THREE.MathUtils.lerp(this.hopY[i], 1.15, 1 - Math.exp(-14 * delta));
+        this.hopVel[i] = 0;
+        this.actionState[i] = THREE.MathUtils.lerp(
+          this.actionState[i],
+          4.0,
+          1 - Math.exp(-14 * delta),
+        );
+        this.phase[i] += delta * 14.0;
+
+        const dragSpeed = Math.hypot(this.velX[i], this.velZ[i]);
+        if (dragSpeed > 0.4) {
+          const dragDir = Math.atan2(this.velX[i], this.velZ[i]);
+          this.heading[i] = lerpAngle(this.heading[i], dragDir, 1 - Math.exp(-8 * delta));
+        }
+
+        const base4 = i * 4;
+        this.animArray[base4] = this.phase[i];
+        this.animArray[base4 + 1] = 0;
+        this.animArray[base4 + 2] = this.actionState[i];
+        this.animArray[base4 + 3] = this.hopY[i];
+        continue;
+      }
+
+      const myTeam = this.teamArray[i];
       let x = this.posX[i];
       let z = this.posZ[i];
       let vx = this.velX[i];
@@ -460,92 +531,23 @@ export class KaratekaCrowd {
       let steerZ = 0;
       let targetAction = 0;
       let maxSpeed = this.baseSpeed[i];
+      let lockHeading = false;
 
-      if (this.mode === 'ROAM') {
-        if (this.magnetActive) {
-          const dx = this.magnetPos.x - x;
-          const dz = this.magnetPos.y - z;
-          const dist = Math.hypot(dx, dz) || 0.001;
-          maxSpeed = this.baseSpeed[i] * 1.95;
-          if (dist > 0.35) {
-            steerX += (dx / dist) * 6.8;
-            steerZ += (dz / dist) * 6.8;
-          } else {
-            // Playful swirl right under the user's thumb
-            steerX += (-dz / dist) * 3.0;
-            steerZ += (dx / dist) * 3.0;
-          }
-        } else if (this.rallyActive) {
-          const dx = this.rallyPos.x - x;
-          const dz = this.rallyPos.y - z;
-          const dist = Math.hypot(dx, dz) || 0.001;
-          maxSpeed = this.baseSpeed[i] * 1.65;
-          if (dist > 0.45) {
-            steerX += (dx / dist) * 4.8;
-            steerZ += (dz / dist) * 4.8;
-          } else {
-            // Practice quick kata punch at the rally spot
-            targetAction = 2.0 * Math.max(0, Math.sin(this.phase[i] * 0.5));
-          }
-        } else {
-          // Lemmings loop along Piazza Brescia waypoints
-          const wp = WAYPOINTS[this.waypointIdx[i]];
-          const dx = wp.x - x;
-          const dz = wp.z - z;
-          const dist = Math.hypot(dx, dz) || 0.001;
-          if (dist < 0.85) {
-            const next =
-              (this.waypointIdx[i] + this.dirSign[i] + WAYPOINTS.length) %
-              WAYPOINTS.length;
-            this.waypointIdx[i] = next;
-          }
-          steerX += (dx / dist) * 2.4;
-          steerZ += (dz / dist) * 2.4;
-        }
-      } else if (this.mode === 'FORMING') {
-        const dx = this.formTargetX[i] - x;
-        const dz = this.formTargetZ[i] - z;
-        const dist = Math.hypot(dx, dz);
-        maxSpeed = 3.6;
-        if (dist > 0.05) {
-          const pull = Math.min(dist * 7.5, 9.0);
-          steerX += (dx / dist) * pull;
-          steerZ += (dz / dist) * pull;
-        } else {
-          vx *= 0.8;
-          vz *= 0.8;
-        }
-      } else if (this.mode === 'BOW') {
-        // Snap gently into rank and bow toward opposing team
-        x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-8 * delta));
-        z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-8 * delta));
-        vx *= 0.75;
-        vz *= 0.75;
-        const desiredHeading = this.teamArray[i] > 0.5 ? -Math.PI * 0.5 : Math.PI * 0.5;
-        this.heading[i] = lerpAngle(this.heading[i], desiredHeading, 1 - Math.exp(-10 * delta));
-        targetAction = 1.0;
-      } else if (this.mode === 'KIAI') {
-        x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-8 * delta));
-        z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-8 * delta));
-        vx *= 0.75;
-        vz *= 0.75;
-        const desiredHeading = this.teamArray[i] > 0.5 ? -Math.PI * 0.5 : Math.PI * 0.5;
-        this.heading[i] = lerpAngle(this.heading[i], desiredHeading, 1 - Math.exp(-10 * delta));
-        targetAction = 2.0;
-      }
+      // Scan 3x3 spatial grid neighborhood for separation + nearest opposing-team fighter!
+      const cx = Math.max(
+        0,
+        Math.min(this.gridCols - 1, Math.floor((x - BOUNDS.minX) * invCell)),
+      );
+      const cz = Math.max(
+        0,
+        Math.min(this.gridRows - 1, Math.floor((z - BOUNDS.minZ) * invCell)),
+      );
 
-      // Spatial-grid neighbor separation (skip during locked BOW/KIAI)
-      if (this.mode === 'ROAM' || this.mode === 'FORMING') {
-        const cx = Math.max(
-          0,
-          Math.min(this.gridCols - 1, Math.floor((x - BOUNDS.minX) * invCell)),
-        );
-        const cz = Math.max(
-          0,
-          Math.min(this.gridRows - 1, Math.floor((z - BOUNDS.minZ) * invCell)),
-        );
-        const sepStrength = this.mode === 'FORMING' ? 2.2 : 6.2;
+      let nearestEnemy = -1;
+      let nearestEnemyDistSq = seekDistSq;
+      const sepStrength = this.mode === 'FORMING' ? 2.0 : 5.8;
 
+      if (this.mode !== 'BOW') {
         for (let oz = -1; oz <= 1; oz++) {
           const nz = cz + oz;
           if (nz < 0 || nz >= this.gridRows) continue;
@@ -554,8 +556,8 @@ export class KaratekaCrowd {
             if (nx < 0 || nx >= this.gridCols) continue;
             let j = this.gridHead[nz * this.gridCols + nx];
             let checks = 0;
-            while (j !== -1 && checks < 8) {
-              if (j !== i) {
+            while (j !== -1 && checks < 10) {
+              if (j !== i && j !== this.grabbedIndex) {
                 const dx = x - this.posX[j];
                 const dz = z - this.posZ[j];
                 const d2 = dx * dx + dz * dz;
@@ -565,14 +567,133 @@ export class KaratekaCrowd {
                   steerX += (dx / d) * push;
                   steerZ += (dz / d) * push;
                 }
+                if (this.teamArray[j] !== myTeam && d2 < nearestEnemyDistSq) {
+                  nearestEnemyDistSq = d2;
+                  nearestEnemy = j;
+                }
               }
               j = this.gridNext[j];
               checks += 1;
             }
           }
         }
+      }
 
-        // Integrate velocity
+      if (this.mode === 'FORMING') {
+        const dx = this.formTargetX[i] - x;
+        const dz = this.formTargetZ[i] - z;
+        const dist = Math.hypot(dx, dz);
+        maxSpeed = 3.8;
+        if (dist > 0.04) {
+          const pull = Math.min(dist * 8.0, 9.5);
+          steerX += (dx / dist) * pull;
+          steerZ += (dz / dist) * pull;
+        } else {
+          vx *= 0.78;
+          vz *= 0.78;
+          lockHeading = true;
+          this.heading[i] = lerpAngle(
+            this.heading[i],
+            this.formHeading[i],
+            1 - Math.exp(-10 * delta),
+          );
+        }
+      } else if (this.mode === 'BOW') {
+        x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-9 * delta));
+        z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-9 * delta));
+        vx *= 0.7;
+        vz *= 0.7;
+        lockHeading = true;
+        this.heading[i] = lerpAngle(
+          this.heading[i],
+          this.formHeading[i],
+          1 - Math.exp(-12 * delta),
+        );
+        targetAction = 1.0; // Forward Rei bow!
+      } else if (this.mode === 'CHARGE') {
+        const isAo = myTeam > 0.5;
+        maxSpeed = 4.2;
+        steerX += (isAo ? -1 : 1) * 10.5;
+        steerZ += (2.45 - z) * 0.6;
+      } else if (this.magnetActive) {
+        const dx = this.magnetPos.x - x;
+        const dz = this.magnetPos.y - z;
+        const dist = Math.hypot(dx, dz) || 0.001;
+        maxSpeed = this.baseSpeed[i] * 1.95;
+        if (dist > 0.35) {
+          steerX += (dx / dist) * 6.8;
+          steerZ += (dz / dist) * 6.8;
+        } else {
+          steerX += (-dz / dist) * 3.0;
+          steerZ += (dx / dist) * 3.0;
+        }
+      } else {
+        // --- MASSIVE RED vs BLUE MINI-KUMITE BRAWL (1v1 duels + group tussles!) ---
+        if (nearestEnemy !== -1) {
+          const edx = this.posX[nearestEnemy] - x;
+          const edz = this.posZ[nearestEnemy] - z;
+          const edist = Math.sqrt(nearestEnemyDistSq) || 0.001;
+
+          if (edist < engageDist) {
+            // Engaged in lively kumite against opposite-belt fighter!
+            lockHeading = true;
+            const faceEnemy = Math.atan2(edx, edz);
+            this.heading[i] = lerpAngle(
+              this.heading[i],
+              faceEnemy,
+              1 - Math.exp(-14 * delta),
+            );
+
+            // Hold ideal sparring distance (~0.45) with dynamic footwork sway
+            const idealGap = 0.44;
+            const gapDiff = edist - idealGap;
+            steerX += (edx / edist) * gapDiff * 6.5;
+            steerZ += (edz / edist) * gapDiff * 6.5;
+
+            // Gentle circling footwork around opponent
+            const circleDir = ((i % 2) === 0 ? 1 : -1) * Math.sin(this.phase[i] * 0.25);
+            steerX += (-edz / edist) * circleDir * 0.85;
+            steerZ += (edx / edist) * circleDir * 0.85;
+
+            vx *= 0.86;
+            vz *= 0.86;
+
+            // Alternate crisp punches (2.0) and front kicks (3.0)
+            const kickBurst = Math.sin(this.phase[i] * 0.4 + i) > 0.45;
+            targetAction = this.fightStyle[i] === 1 || kickBurst ? 3.0 : 2.0;
+
+            // Playful occasional combat hop & tiny knockback push!
+            this.strikeCooldown[i] -= delta;
+            if (this.strikeCooldown[i] <= 0) {
+              this.strikeCooldown[i] = 0.9 + Math.random() * 1.8;
+              if (this.hopY[i] === 0) {
+                this.hopVel[i] = 1.45 + Math.random() * 0.75;
+              }
+              // Tiny playful knockback impulse on the opponent
+              this.velX[nearestEnemy] += (edx / edist) * 1.1;
+              this.velZ[nearestEnemy] += (edz / edist) * 1.1;
+            }
+          } else {
+            // Jog eagerly toward nearest opposite-team opponent!
+            maxSpeed = this.baseSpeed[i] * 1.35;
+            steerX += (edx / edist) * 4.6;
+            steerZ += (edz / edist) * 4.6;
+          }
+        } else {
+          // Drift toward one of the Piazza Brescia skirmish zones so teams always meet
+          const zone = ARENA_CENTERS[this.homeZone[i]];
+          const zdx = zone.x - x;
+          const zdz = zone.z - z;
+          const zdist = Math.hypot(zdx, zdz) || 0.001;
+          if (zdist < 1.0) {
+            this.homeZone[i] = Math.floor(Math.random() * ARENA_CENTERS.length);
+          }
+          steerX += (zdx / zdist) * 2.5;
+          steerZ += (zdz / zdist) * 2.5;
+        }
+      }
+
+      if (this.mode !== 'BOW') {
         vx += steerX * delta;
         vz += steerZ * delta;
 
@@ -585,7 +706,7 @@ export class KaratekaCrowd {
         x += vx * delta;
         z += vz * delta;
 
-        // Soft boundary & obstacle resolution
+        // Bounds & obstacle resolution
         if (x < BOUNDS.minX) {
           x = BOUNDS.minX;
           vx = Math.abs(vx) * 0.5;
@@ -601,7 +722,6 @@ export class KaratekaCrowd {
           vz = -Math.abs(vz) * 0.5;
         }
 
-        // Push out of Palazzo del Turismo AABB
         if (
           x > PALAZZO_BOX.minX &&
           x < PALAZZO_BOX.maxX &&
@@ -628,7 +748,6 @@ export class KaratekaCrowd {
           }
         }
 
-        // Push out of Wheel of Venice base platform circle
         const wdx = x - WHEEL_CIRCLE.x;
         const wdz = z - WHEEL_CIRCLE.z;
         const wDist = Math.hypot(wdx, wdz) || 0.001;
@@ -641,25 +760,31 @@ export class KaratekaCrowd {
           vz += nz * 0.8;
         }
 
-        // Face movement direction smoothly
-        const curSpeed = Math.hypot(vx, vz);
-        if (curSpeed > 0.12) {
-          const desiredAngle = Math.atan2(vx, vz);
-          this.heading[i] = lerpAngle(
-            this.heading[i],
-            desiredAngle,
-            1 - Math.exp(-10 * delta),
-          );
+        if (!lockHeading) {
+          const curSpeed = Math.hypot(vx, vz);
+          if (curSpeed > 0.14) {
+            const desiredAngle = Math.atan2(vx, vz);
+            this.heading[i] = lerpAngle(
+              this.heading[i],
+              desiredAngle,
+              1 - Math.exp(-10 * delta),
+            );
+          }
         }
       }
 
-      // Vertical hop gravity
+      // Gravity & bouncy landing (especially cute after being dropped by the user!)
       if (this.hopY[i] > 0 || this.hopVel[i] > 0) {
-        this.hopVel[i] -= 14.5 * delta;
+        this.hopVel[i] -= 16.5 * delta;
         this.hopY[i] += this.hopVel[i] * delta;
         if (this.hopY[i] <= 0) {
           this.hopY[i] = 0;
-          this.hopVel[i] = 0;
+          // Tiny toy bounce if falling from a grab height
+          if (this.hopVel[i] < -3.2) {
+            this.hopVel[i] = -this.hopVel[i] * 0.28;
+          } else {
+            this.hopVel[i] = 0;
+          }
         }
       }
 
@@ -671,14 +796,13 @@ export class KaratekaCrowd {
       );
 
       const finalSpeed = Math.hypot(vx, vz);
-      this.phase[i] += delta * (4.5 + finalSpeed * 5.2);
+      this.phase[i] += delta * (5.2 + finalSpeed * 5.0);
 
       this.posX[i] = x;
       this.posZ[i] = z;
       this.velX[i] = vx;
       this.velZ[i] = vz;
 
-      // Pack GPU anim attribute
       const base4 = i * 4;
       this.animArray[base4] = this.phase[i];
       this.animArray[base4 + 1] = Math.min(finalSpeed * 0.72, 1.3);

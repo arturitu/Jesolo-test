@@ -2,9 +2,26 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
- * Builds a single merged, mobile-optimized (~480 tris) BufferGeometry for an adorable
- * matte chibi-style miniature karateka. No colored headband; team identity (Aka Red / Ao Blue)
- * lives on the obi belt and WKF mitts, while skin & hair tones are randomized per instance.
+ * Builds a single merged, mobile-optimized BufferGeometry for a minimalist matte chibi karateka:
+ * - Smooth, clean rounded capsule-like head with NO eyes, NO hair, and NO headband
+ * - Inclusive randomized smooth warm/clay skin tones per instance (head + bare feet)
+ * - Crisp matte white karategi + prominent Aka (Red) / Ao (Blue) obi belt & WKF mitts
+ *
+ * Per-vertex attributes:
+ *  - color   (vec3): base RGB albedo
+ *  - aPartId (float): limb & tint group for GPU vertex shader:
+ *      0.0 = karategi torso
+ *      0.5 = smooth chibi head (tinted per instance)
+ *      1.0 = obi belt, knot & tails (Aka Red / Ao Blue)
+ *      2.0 = left leg gi
+ *      2.5 = left bare foot (animated with left leg + head/skin tone)
+ *      3.0 = right leg gi
+ *      3.5 = right bare foot (animated with right leg + head/skin tone)
+ *      4.0 = left sleeve gi
+ *      4.5 = left WKF mitt (animated with left arm + Aka/Ao color)
+ *      5.0 = right sleeve gi
+ *      5.5 = right WKF mitt (animated with right arm + Aka/Ao color)
+ *  - aPivot  (vec3): local joint pivot for articulated limb rotation in GPU
  */
 export function createKaratekaGeometry() {
   const parts = [];
@@ -50,19 +67,18 @@ export function createKaratekaGeometry() {
 
   const GI_WHITE = 0xfaf7f0;
   const GI_LAPEL = 0xe9e3d7;
-  const EYE_DARK = 0x241f1e;
   const SHADER_TINT = 0xffffff;
 
-  // --- CHUBBY CHIBI LEGS + TINY ROUND FEET (hip pivot y = 0.115) ---
+  // --- CHUBBY CHIBI LEGS + SMOOTH ROUND FEET (hip pivot y = 0.115) ---
   addPart(
-    new THREE.CylinderGeometry(0.044, 0.04, 0.095, 6),
+    new THREE.CylinderGeometry(0.045, 0.041, 0.095, 8),
     GI_WHITE,
     2.0,
     [-0.052, 0.115, 0],
     (g) => g.translate(-0.052, 0.068, 0),
   );
   addPart(
-    new THREE.IcosahedronGeometry(0.036, 0),
+    new THREE.SphereGeometry(0.036, 8, 6),
     SHADER_TINT,
     2.5,
     [-0.052, 0.115, 0],
@@ -73,14 +89,14 @@ export function createKaratekaGeometry() {
   );
 
   addPart(
-    new THREE.CylinderGeometry(0.044, 0.04, 0.095, 6),
+    new THREE.CylinderGeometry(0.045, 0.041, 0.095, 8),
     GI_WHITE,
     3.0,
     [0.052, 0.115, 0],
     (g) => g.translate(0.052, 0.068, 0),
   );
   addPart(
-    new THREE.IcosahedronGeometry(0.036, 0),
+    new THREE.SphereGeometry(0.036, 8, 6),
     SHADER_TINT,
     3.5,
     [0.052, 0.115, 0],
@@ -90,36 +106,37 @@ export function createKaratekaGeometry() {
     },
   );
 
-  // --- PLUMP CHIBI KARATEGI TORSO (waist pivot y = 0.12 for Rei bow) ---
+  // --- PLUMP CHIBI KARATEGI TORSO (waist pivot y = 0.12 for forward Rei bow) ---
   addPart(
-    new THREE.CylinderGeometry(0.086, 0.114, 0.155, 8),
+    new THREE.CylinderGeometry(0.088, 0.116, 0.158, 10),
     GI_WHITE,
     0.0,
     [0, 0.12, 0],
     (g) => {
-      g.scale(1.06, 1.0, 0.86);
-      g.translate(0, 0.185, 0);
+      g.scale(1.06, 1.0, 0.88);
+      g.translate(0, 0.186, 0);
     },
   );
+  // Subtle V-neck lapel overlap on chest (+Z is forward)
   addPart(
-    new THREE.ConeGeometry(0.04, 0.068, 4),
+    new THREE.ConeGeometry(0.04, 0.066, 4),
     GI_LAPEL,
     0.0,
     [0, 0.12, 0],
     (g) => {
       g.rotateX(Math.PI);
-      g.translate(0, 0.228, 0.072);
+      g.translate(0, 0.228, 0.074);
     },
   );
 
-  // --- PROMINENT OBI BELT + KNOT + TAILS (Aka Red / Ao Blue, no headband) ---
+  // --- PROMINENT OBI BELT + KNOT + TAILS (Aka Red / Ao Blue) ---
   addPart(
-    new THREE.CylinderGeometry(0.114, 0.117, 0.046, 8),
+    new THREE.CylinderGeometry(0.116, 0.119, 0.048, 10),
     SHADER_TINT,
     1.0,
     [0, 0.12, 0],
     (g) => {
-      g.scale(1.07, 1.0, 0.88);
+      g.scale(1.07, 1.0, 0.9);
       g.translate(0, 0.156, 0);
     },
   );
@@ -128,7 +145,7 @@ export function createKaratekaGeometry() {
     SHADER_TINT,
     1.0,
     [0, 0.12, 0],
-    (g) => g.translate(0, 0.156, 0.098),
+    (g) => g.translate(0, 0.156, 0.102),
   );
   addPart(
     new THREE.BoxGeometry(0.024, 0.068, 0.018),
@@ -137,7 +154,7 @@ export function createKaratekaGeometry() {
     [0, 0.12, 0],
     (g) => {
       g.rotateZ(0.26);
-      g.translate(-0.022, 0.118, 0.1);
+      g.translate(-0.022, 0.118, 0.104);
     },
   );
   addPart(
@@ -147,77 +164,57 @@ export function createKaratekaGeometry() {
     [0, 0.12, 0],
     (g) => {
       g.rotateZ(-0.26);
-      g.translate(0.022, 0.118, 0.1);
+      g.translate(0.022, 0.118, 0.104);
     },
   );
 
-  // --- BIG CUTE CHIBI HEAD + SOFT HAIR CAP + TINY DOT EYES (no headband) ---
+  // --- SMOOTH CHIBI CAPSULE HEAD (NO eyes, NO hair, NO headband — pure designer toy look) ---
   addPart(
-    new THREE.SphereGeometry(0.118, 10, 7),
+    new THREE.CapsuleGeometry(0.112, 0.032, 6, 12),
     SHADER_TINT,
     0.5,
     [0, 0.12, 0],
     (g) => {
-      g.scale(1.05, 0.95, 1.0);
-      g.translate(0, 0.352, 0);
+      g.scale(1.04, 0.96, 1.0);
+      g.translate(0, 0.362, 0);
     },
   );
-  addPart(
-    new THREE.SphereGeometry(0.125, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    SHADER_TINT,
-    0.75,
-    [0, 0.12, 0],
-    (g) => {
-      g.scale(1.06, 0.97, 1.02);
-      g.rotateX(-0.32);
-      g.translate(0, 0.362, -0.01);
-    },
-  );
-  for (const xSign of [-1, 1]) {
-    addPart(
-      new THREE.IcosahedronGeometry(0.016, 0),
-      EYE_DARK,
-      0.9,
-      [0, 0.12, 0],
-      (g) => g.translate(xSign * 0.045, 0.336, 0.112),
-    );
-  }
 
   // --- CHUBBY CHIBI ARMS + ROUND WKF MITTS (shoulder pivots y = 0.225) ---
   addPart(
-    new THREE.CylinderGeometry(0.036, 0.032, 0.082, 6),
+    new THREE.CylinderGeometry(0.036, 0.032, 0.082, 7),
     GI_WHITE,
     4.0,
-    [-0.114, 0.225, 0],
+    [-0.116, 0.225, 0],
     (g) => {
       g.rotateZ(0.24);
-      g.translate(-0.124, 0.19, 0.012);
+      g.translate(-0.126, 0.19, 0.012);
     },
   );
   addPart(
-    new THREE.IcosahedronGeometry(0.038, 0),
+    new THREE.SphereGeometry(0.038, 8, 6),
     SHADER_TINT,
     4.5,
-    [-0.114, 0.225, 0],
-    (g) => g.translate(-0.138, 0.145, 0.026),
+    [-0.116, 0.225, 0],
+    (g) => g.translate(-0.14, 0.145, 0.026),
   );
 
   addPart(
-    new THREE.CylinderGeometry(0.036, 0.032, 0.082, 6),
+    new THREE.CylinderGeometry(0.036, 0.032, 0.082, 7),
     GI_WHITE,
     5.0,
-    [0.114, 0.225, 0],
+    [0.116, 0.225, 0],
     (g) => {
       g.rotateZ(-0.24);
-      g.translate(0.124, 0.19, 0.012);
+      g.translate(0.126, 0.19, 0.012);
     },
   );
   addPart(
-    new THREE.IcosahedronGeometry(0.038, 0),
+    new THREE.SphereGeometry(0.038, 8, 6),
     SHADER_TINT,
     5.5,
-    [0.114, 0.225, 0],
-    (g) => g.translate(0.138, 0.145, 0.026),
+    [0.116, 0.225, 0],
+    (g) => g.translate(0.14, 0.145, 0.026),
   );
 
   const merged = mergeGeometries(parts, false);

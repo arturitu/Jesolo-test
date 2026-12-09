@@ -75,6 +75,8 @@ export class Experience {
 
     this.magnetMode = false;
     this.isMagnetDragging = false;
+    this.isGrabbingKarateka = false;
+    this.activePointers = new Set();
     this.pointerDownPos = { x: 0, y: 0 };
     this.pointerDownTime = 0;
 
@@ -126,11 +128,23 @@ export class Experience {
     };
 
     this.onPointerDown = (event) => {
+      this.activePointers.add(event.pointerId);
       this.isResettingCamera = false;
       this.pointerDownPos.x = event.clientX;
       this.pointerDownPos.y = event.clientY;
       this.pointerDownTime = performance.now();
       this.callbacks.onFirstInteraction?.();
+
+      // If a second finger touches down (pinch-to-zoom), release any active grab so OrbitControls takes over
+      if (this.activePointers.size > 1) {
+        if (this.isGrabbingKarateka) {
+          this.isGrabbingKarateka = false;
+          this.crowd.releaseGrabbedKarateka();
+          this.diorama.setMagnetIndicator(false);
+          this.controls.enabled = !this.magnetMode;
+        }
+        return;
+      }
 
       if (this.magnetMode) {
         const hit = this.raycastGround(event.clientX, event.clientY);
@@ -138,14 +152,39 @@ export class Experience {
           this.isMagnetDragging = true;
           this.crowd.setMagnet(true, hit.x, hit.z);
           this.diorama.setMagnetIndicator(true, hit.x, hit.z);
-          this.diorama.spawnRipple(hit.x, hit.z, 1.8);
         }
-      } else {
-        this.hasUserMovedCamera = true;
+        return;
       }
+
+      // Check if user touched an individual karateka to pick them up and move them!
+      this.setPointerNDC(event.clientX, event.clientY);
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const pickedIdx = this.crowd.pickKarateka(this.raycaster.ray, 0.56);
+
+      if (pickedIdx !== -1) {
+        const groundHit = this.raycastGround(event.clientX, event.clientY);
+        const startX = groundHit ? groundHit.x : this.crowd.posX[pickedIdx];
+        const startZ = groundHit ? groundHit.z : this.crowd.posZ[pickedIdx];
+        this.isGrabbingKarateka = true;
+        this.controls.enabled = false;
+        this.crowd.grabKarateka(pickedIdx, startX, startZ);
+        this.diorama.setMagnetIndicator(true, startX, startZ);
+        return;
+      }
+
+      this.hasUserMovedCamera = true;
     };
 
     this.onPointerMove = (event) => {
+      if (this.isGrabbingKarateka && this.activePointers.size === 1) {
+        const hit = this.raycastGround(event.clientX, event.clientY);
+        if (hit) {
+          this.crowd.dragGrabbedKarateka(hit.x, hit.z);
+          this.diorama.setMagnetIndicator(true, hit.x, hit.z);
+        }
+        return;
+      }
+
       if (!this.magnetMode || !this.isMagnetDragging) return;
       const hit = this.raycastGround(event.clientX, event.clientY);
       if (hit) {
@@ -155,6 +194,24 @@ export class Experience {
     };
 
     this.onPointerUp = (event) => {
+      this.activePointers.delete(event.pointerId);
+
+      if (this.isGrabbingKarateka) {
+        this.isGrabbingKarateka = false;
+        this.controls.enabled = !this.magnetMode;
+        const dropped = this.crowd.releaseGrabbedKarateka();
+        this.diorama.setMagnetIndicator(false);
+        if (dropped) {
+          this.diorama.spawnRipple(
+            dropped.x,
+            dropped.z,
+            0.95,
+            dropped.isAo ? 0x2463d8 : 0xd93838,
+          );
+        }
+        return;
+      }
+
       if (this.isMagnetDragging) {
         this.isMagnetDragging = false;
         this.crowd.setMagnet(false, 0, 0);
@@ -172,7 +229,7 @@ export class Experience {
       this.setPointerNDC(event.clientX, event.clientY);
       this.raycaster.setFromCamera(this.pointer, this.camera);
 
-      // 1. Check if the user tapped The Wheel of Venice
+      // Tapping The Wheel of Venice gives it a playful spin & LED wave
       const wheelHits = this.raycaster.intersectObject(
         this.diorama.wheel.hitMesh,
         false,
@@ -180,14 +237,6 @@ export class Experience {
       if (wheelHits.length > 0) {
         this.diorama.wheel.triggerSpinBoost();
         this.diorama.spawnRipple(3.65, -1.65, 2.8, 0xffd57a);
-        return;
-      }
-
-      // 2. Otherwise check if the user tapped Piazza Brescia to rally the mini karatekas
-      const groundHit = this.raycastGround(event.clientX, event.clientY);
-      if (groundHit) {
-        this.crowd.triggerRally(groundHit.x, groundHit.z);
-        this.diorama.spawnRipple(groundHit.x, groundHit.z, 2.5, 0xe8b55d);
       }
     };
 
