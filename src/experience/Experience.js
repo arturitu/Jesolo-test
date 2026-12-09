@@ -55,7 +55,22 @@ export class Experience {
     this.diorama = new JesoloDiorama();
     this.scene.add(this.diorama.group);
 
-    this.crowd = new KaratekaCrowd(240, this.diorama.wheel);
+    this.lastConvertRippleTime = 0;
+    this.crowd = new KaratekaCrowd(240, this.diorama.wheel, {
+      onConvert: (x, y, z, isAo) => {
+        const now = performance.now();
+        if (now - this.lastConvertRippleTime >= 85) {
+          this.lastConvertRippleTime = now;
+          this.diorama.spawnRipple(x, z, 0.82, isAo ? 0x2463d8 : 0xd93838, y);
+        }
+      },
+      onBalanceChange: (balance) => {
+        if (balance.winner) {
+          this.diorama.wheel.triggerSpinBoost();
+        }
+        this.callbacks.onBalanceChange?.(balance);
+      },
+    });
     this.scene.add(this.crowd.mesh);
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
@@ -362,6 +377,19 @@ export class Experience {
       this.panCurrent.copy(BASE_TARGET);
       this.syncCameraTransform();
     }
+  }
+
+  resetMatch() {
+    this.isGrabbingKarateka = false;
+    this.isPanningCamera = false;
+    this.shouldReturnZoom = false;
+    this.diorama.setMagnetIndicator(false);
+    this.crowd.resetMatch();
+
+    const isPortrait = this.camera.aspect < 1;
+    this.zoomTarget = isPortrait ? 27.5 : 23.5;
+    this.preGrabZoom = this.zoomTarget;
+    this.panTarget.copy(BASE_TARGET);
   }
 
   syncCameraTransform() {

@@ -4,6 +4,8 @@
   --border: rgba(38, 34, 28, 0.12);
   --text-primary: #1f1d1a;
   --text-muted: rgba(45, 41, 36, 0.68);
+  --aka-red: #e03038;
+  --ao-blue: #266ee6;
   --sky-top: #7aa6d4;
   --sky-mid: #b6d1e8;
   --sky-bottom: #efe6d6;
@@ -45,6 +47,38 @@ body {
   );
 }
 
+/* Ultra-minimalist 4px top hairline showing live Red vs Blue balance */
+.balance-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  display: flex;
+  align-items: stretch;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.balance-red {
+  height: 100%;
+  background-color: var(--aka-red);
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.balance-divider {
+  width: 2px;
+  height: 100%;
+  background-color: rgba(255, 252, 246, 0.92);
+  flex-shrink: 0;
+}
+
+.balance-blue {
+  flex: 1;
+  height: 100%;
+  background-color: var(--ao-blue);
+}
+
 #webgl-canvas {
   display: block;
   width: 100%;
@@ -59,14 +93,14 @@ body {
 
 .hud-top {
   position: fixed;
-  top: 0;
+  top: 4px;
   left: 0;
   right: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: max(1rem, env(safe-area-inset-top)) max(1.05rem, env(safe-area-inset-right)) 0
+  padding: max(0.85rem, env(safe-area-inset-top)) max(1.05rem, env(safe-area-inset-right)) 0
     max(1.05rem, env(safe-area-inset-left));
   pointer-events: none;
   z-index: 10;
@@ -93,7 +127,7 @@ body {
 .telemetry {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
   pointer-events: auto;
 }
 
@@ -103,7 +137,7 @@ body {
   align-items: center;
   justify-content: center;
   height: 1.85rem;
-  padding: 0 0.62rem;
+  padding: 0 0.6rem;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -115,7 +149,8 @@ body {
   font-variant-numeric: tabular-nums;
   transition:
     opacity 0.3s ease,
-    background-color 0.2s ease;
+    background-color 0.2s ease,
+    transform 0.14s ease;
 }
 
 .icon-pill {
@@ -128,6 +163,10 @@ body {
 
 .icon-pill:hover {
   background: var(--surface-hover);
+}
+
+.icon-pill:active {
+  transform: scale(0.94);
 }
 
 .icon-pill.is-active {
@@ -160,9 +199,56 @@ body {
   opacity: 0;
 }
 
-/* Clean recording mode for 9:16 vertical X screen capture */
+.victory-pill {
+  position: fixed;
+  left: 50%;
+  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  height: 2.6rem;
+  padding: 0 1.05rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(252, 250, 246, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+  z-index: 15;
+  transition:
+    transform 0.18s ease,
+    opacity 0.3s ease;
+}
+
+.victory-pill[hidden] {
+  display: none;
+}
+
+.victory-pill:active {
+  transform: translateX(-50%) scale(0.94);
+}
+
+.victory-dot {
+  width: 0.78rem;
+  height: 0.78rem;
+  border-radius: 50%;
+  background-color: var(--aka-red);
+}
+
+.victory-dot.is-blue {
+  background-color: var(--ao-blue);
+}
+
+/* Clean recording mode: hides header/FPS/reset, keeps ONLY the ultra-thin 4px Red/Blue balance hairline */
 .viewport.is-clean .brand,
 .viewport.is-clean .fps-badge,
+.viewport.is-clean #btn-reset,
 .viewport.is-clean .gesture-hint {
   opacity: 0;
   pointer-events: none;
@@ -170,7 +256,7 @@ body {
 
 @media (min-width: 768px) {
   .hud-top {
-    padding: 1.45rem 1.75rem 0;
+    padding: 1.35rem 1.75rem 0;
   }
 
   .brand h1 {
