@@ -13,8 +13,9 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const CAM_RIGHT = new THREE.Vector3().crossVectors(WORLD_UP, FIXED_VIEW_DIR).normalize();
 const CAM_FORWARD = new THREE.Vector3(-FIXED_VIEW_DIR.x, 0, -FIXED_VIEW_DIR.z).normalize();
 
-// Safe pan limits covering the full 18.4 x 13.8 maquette (Wheel, Palazzo, lawns & roofs)
-const PAN_BOUNDS = { minX: -6.4, maxX: 6.4, minZ: -3.2, maxZ: 4.2 };
+// Full pan limits so macro zoom can reach every corner (Wheel, 4 towers, roofs, east lawn & front plaza)
+const PAN_BOUNDS = { minX: -7.8, maxX: 7.8, minZ: -5.2, maxZ: 5.4 };
+const GRAB_MACRO_ZOOM = 13.5;
 
 export class Experience {
   constructor(canvas, callbacks = {}) {
@@ -59,11 +60,14 @@ export class Experience {
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
 
-    // Fixed-angle tabletop camera state (smooth pan + optional pinch/wheel zoom, zero confusing rotation!)
+    // Fixed-angle tabletop camera state
     this.panTarget = BASE_TARGET.clone();
     this.panCurrent = BASE_TARGET.clone();
     this.zoomTarget = 26;
     this.zoomCurrent = 26;
+    this.preGrabZoom = 26;
+    this.returnZoomDelay = 0;
+    this.shouldReturnZoom = false;
     this.minZoom = 11.5;
     this.maxZoom = 38;
 
@@ -74,7 +78,7 @@ export class Experience {
     this.hitPoint = new THREE.Vector3();
 
     // Multi-touch & drag states
-    this.activePointers = new Map(); // pointerId -> { x, y }
+    this.activePointers = new Map();
     this.isGrabbingKarateka = false;
     this.isPanningCamera = false;
     this.grabbedColor = 0xd93838;
@@ -102,11 +106,6 @@ export class Experience {
     this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   }
 
-  /**
-   * Raycasts directly onto the solid 3D diorama surfaces (plaza, lawns, stairs,
-   * mosaic terrace, Palazzo roofs, corner towers) so wherever your finger points
-   * is the EXACT landing spot!
-   */
   raycastLandingSurface(clientX, clientY) {
     this.setPointerNDC(clientX, clientY);
     this.raycaster.setFromCamera(this.pointer, this.camera);
@@ -127,7 +126,6 @@ export class Experience {
   }
 
   applyScreenPanDelta(dxPixels, dyPixels) {
-    // Convert pixel drag into smooth 1:1 tabletop world pan proportional to current zoom
     const scale = this.zoomCurrent * 0.00145;
     this.panTarget.addScaledVector(CAM_RIGHT, -dxPixels * scale);
     this.panTarget.addScaledVector(CAM_FORWARD, dyPixels * scale);
@@ -176,13 +174,14 @@ export class Experience {
       this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       this.callbacks.onFirstInteraction?.();
 
-      // 2-finger pinch zoom + pan
+      // 2-finger pinch cancels grab & auto-return zoom
       if (this.activePointers.size === 2) {
         if (this.isGrabbingKarateka) {
           this.isGrabbingKarateka = false;
           this.crowd.releaseGrabbedKarateka();
           this.diorama.setMagnetIndicator(false);
         }
+        this.shouldReturnZoom = false;
         this.isPanningCamera = false;
         const pts = Array.from(this.activePointers.values());
         this.prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -199,16 +198,23 @@ export class Experience {
       this.lastDragClient.y = event.clientY;
       this.pointerDownTime = performance.now();
 
-      // 1. Check if user touched ANY karateka -> pick them up immediately!
+      // 1. Check if user touched ANY karateka -> pick them up & glide into close-up macro zoom!
       this.setPointerNDC(event.clientX, event.clientY);
       this.dragNDC.x = this.pointer.x;
       this.dragNDC.y = this.pointer.y;
       this.raycaster.setFromCamera(this.pointer, this.camera);
-      const pickedIdx = this.crowd.pickKarateka(this.raycaster.ray, 0.82);
+      const pickedIdx = this.crowd.pickKarateka(this.raycaster.ray, 0.85);
 
       if (pickedIdx !== -1) {
         this.isGrabbingKarateka = true;
         this.isPanningCamera = false;
+
+        // Remember user's overview zoom only if we aren't already waiting to return from a prior grab
+        if (!this.shouldReturnZoom) {
+          this.preGrabZoom = this.zoomTarget;
+        }
+        this.shouldReturnZoom = false;
+
         const grabInfo = this.crowd.grabKarateka(pickedIdx);
         this.grabbedColor = grabInfo.isAo ? 0x2463d8 : 0xd93838;
         this.diorama.setMagnetIndicator(
@@ -218,10 +224,16 @@ export class Experience {
           this.grabbedColor,
           grabInfo.y,
         );
+
+        // Swoop into macro close-up centered smoothly around the grabbed karateka for precision placement!
+        this.zoomTarget = GRAB_MACRO_ZOOM;
+        this.panTarget.x = THREE.MathUtils.lerp(this.panTarget.x, grabInfo.x, 0.72);
+        this.panTarget.z = THREE.MathUtils.lerp(this.panTarget.z, grabInfo.z, 0.72);
+        this.clampPanTarget();
         return;
       }
 
-      // 2. Otherwise dragging empty space smoothly pans the fixed camera across the maquette!
+      // 2. Otherwise dragging empty space smoothly pans the fixed camera across Piazza Brescia
       this.isPanningCamera = true;
     };
 
@@ -232,7 +244,6 @@ export class Experience {
       const dy = event.clientY - prev.y;
       this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
-      // Two-finger pinch zoom + pan
       if (this.activePointers.size === 2) {
         const pts = Array.from(this.activePointers.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -286,6 +297,9 @@ export class Experience {
             dropped.y,
           );
         }
+        // Hold the macro close-up for a crisp beat so you watch them land, then glide smoothly back out!
+        this.shouldReturnZoom = true;
+        this.returnZoomDelay = 0.55;
         return;
       }
 
@@ -297,7 +311,6 @@ export class Experience {
         const elapsedTap = performance.now() - this.pointerDownTime;
         if (Math.hypot(dx, dy) > 12 || elapsedTap > 360) return;
 
-        // Tapping The Wheel of Venice gives it a playful spin boost!
         this.setPointerNDC(event.clientX, event.clientY);
         this.raycaster.setFromCamera(this.pointer, this.camera);
         const wheelHits = this.raycaster.intersectObject(
@@ -313,6 +326,7 @@ export class Experience {
 
     this.onWheel = (event) => {
       event.preventDefault();
+      this.shouldReturnZoom = false;
       this.zoomTarget = THREE.MathUtils.clamp(
         this.zoomTarget + event.deltaY * 0.015,
         this.minZoom,
@@ -337,14 +351,13 @@ export class Experience {
 
   updateCameraForViewport(applyImmediately = false) {
     const isPortrait = this.camera.aspect < 1;
-    // Start cozy and close enough on mobile that chibis are big, charming & effortless to grab,
-    // while edge-panning glides smoothly to every corner of Piazza Brescia!
     this.minZoom = 11.5;
     this.maxZoom = isPortrait ? 44 : 36;
 
     if (applyImmediately) {
       this.zoomTarget = isPortrait ? 27.5 : 23.5;
       this.zoomCurrent = this.zoomTarget;
+      this.preGrabZoom = this.zoomTarget;
       this.panTarget.copy(BASE_TARGET);
       this.panCurrent.copy(BASE_TARGET);
       this.syncCameraTransform();
@@ -361,25 +374,25 @@ export class Experience {
   updateEdgePan(delta) {
     if (!this.isGrabbingKarateka) return;
 
-    // Smooth auto-pan when carrying a karateka near any edge of the screen!
-    const deadzoneX = 0.62;
-    const deadzoneY = 0.66;
+    // Responsive edge-panning tuned for macro close-up placement across the whole diorama!
+    const deadzoneX = 0.52;
+    const deadzoneY = 0.56;
     let panRight = 0;
     let panFwd = 0;
 
     if (Math.abs(this.dragNDC.x) > deadzoneX) {
       const sign = Math.sign(this.dragNDC.x);
       const strength = (Math.abs(this.dragNDC.x) - deadzoneX) / (1 - deadzoneX);
-      panRight = sign * Math.min(strength, 1.2);
+      panRight = sign * Math.min(strength, 1.25);
     }
     if (Math.abs(this.dragNDC.y) > deadzoneY) {
       const sign = Math.sign(this.dragNDC.y);
       const strength = (Math.abs(this.dragNDC.y) - deadzoneY) / (1 - deadzoneY);
-      panFwd = sign * Math.min(strength, 1.2);
+      panFwd = sign * Math.min(strength, 1.25);
     }
 
     if (panRight !== 0 || panFwd !== 0) {
-      const panSpeed = 7.8 * delta;
+      const panSpeed = (5.2 + this.zoomCurrent * 0.14) * delta;
       this.panTarget.addScaledVector(CAM_RIGHT, panRight * panSpeed);
       this.panTarget.addScaledVector(CAM_FORWARD, panFwd * panSpeed);
       this.clampPanTarget();
@@ -394,20 +407,33 @@ export class Experience {
     this.lastTime = now;
     this.elapsed += delta;
 
+    // Smoothly return to previous overview zoom after watching the karateka land
+    if (this.shouldReturnZoom && !this.isGrabbingKarateka) {
+      this.returnZoomDelay -= delta;
+      if (this.returnZoomDelay <= 0) {
+        this.zoomTarget = this.preGrabZoom;
+        this.shouldReturnZoom = false;
+      }
+    }
+
     this.updateEdgePan(delta);
 
-    const camT = 1 - Math.exp(-10 * delta);
+    const panT = 1 - Math.exp(-9 * delta);
+    const zoomT = 1 - Math.exp(-(this.isGrabbingKarateka ? 7.5 : 5.0) * delta);
     const prevPanX = this.panCurrent.x;
     const prevPanZ = this.panCurrent.z;
-    this.panCurrent.lerp(this.panTarget, camT);
-    this.zoomCurrent = THREE.MathUtils.lerp(this.zoomCurrent, this.zoomTarget, camT);
+    const prevZoom = this.zoomCurrent;
+
+    this.panCurrent.lerp(this.panTarget, panT);
+    this.zoomCurrent = THREE.MathUtils.lerp(this.zoomCurrent, this.zoomTarget, zoomT);
     this.syncCameraTransform();
 
-    // If the camera panned while carrying a karateka, keep the landing target locked under the finger!
+    // Keep landing ring & karateka locked directly under the finger whenever camera pans or zooms!
     if (
       this.isGrabbingKarateka &&
       (Math.abs(this.panCurrent.x - prevPanX) > 0.0005 ||
-        Math.abs(this.panCurrent.z - prevPanZ) > 0.0005)
+        Math.abs(this.panCurrent.z - prevPanZ) > 0.0005 ||
+        Math.abs(this.zoomCurrent - prevZoom) > 0.001)
     ) {
       this.updateGrabbedUnderFinger(this.lastDragClient.x, this.lastDragClient.y);
     }
