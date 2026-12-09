@@ -366,6 +366,8 @@ export class KaratekaCrowd {
     this.modeTimer = 0;
 
     // Match state for Domino 2v1 gameplay
+    this.playerTeam = null; // 0 = Aka Red, 1 = Ao Blue (locked on intro pick)
+    this.crowdReveal = 0; // 0 during INTRO_PICK (only 2 fighters visible) -> 1 after HAJIME!
     this.winner = null; // null | 'red' | 'blue'
     this.celebrateTimer = 0;
     this.lastReportedRed = -1;
@@ -385,6 +387,8 @@ export class KaratekaCrowd {
   resetMatch() {
     this.grabbedIndex = -1;
     this.grabHoverCabin = -1;
+    this.playerTeam = null;
+    this.crowdReveal = 0;
     this.winner = null;
     this.celebrateTimer = 0;
     this.mode = 'INTRO_PICK';
@@ -592,12 +596,17 @@ export class KaratekaCrowd {
   }
 
   pickKarateka(ray, maxDistance = 0.72) {
-    if (this.winner) return -1;
+    if (this.winner || this.mode === 'INTRO_PICK') return -1;
     let bestIdx = -1;
     let bestRayDist = maxDistance;
     let bestCamDist = Infinity;
 
     for (let i = 0; i < this.count; i++) {
+      // You can only pick & drag karatekas from YOUR chosen team!
+      if (this.playerTeam !== null) {
+        const agentTeam = this.teamArray[i] > 0.5 ? 1 : 0;
+        if (agentTeam !== this.playerTeam) continue;
+      }
       this._agentPos.set(
         this.posX[i],
         this.posY[i] + 0.26 + this.hopY[i],
@@ -783,6 +792,8 @@ export class KaratekaCrowd {
     const chosenTeam = idx; // 0 = Aka Red, 1 = Ao Blue
     const enemyTeam = chosenTeam === 0 ? 1 : 0;
 
+    this.playerTeam = chosenTeam;
+    this.crowdReveal = 0;
     this.mode = 'ROAM';
     this.modeTimer = 0;
 
@@ -820,6 +831,11 @@ export class KaratekaCrowd {
         this.lookArray[agent * 2] = toTeam;
       }
       this.lookAttr.needsUpdate = true;
+    }
+
+    // Pop all remaining 98 karatekas into the arena with a lively reveal hop as camera zooms out!
+    for (let j = 2; j < this.count; j++) {
+      this.hopVel[j] = 1.5 + Math.random() * 1.1;
     }
 
     // Chosen fighter leaps into action with a brief hero spark
@@ -965,6 +981,10 @@ export class KaratekaCrowd {
       this.lookAttr.needsUpdate = true;
       this.syncMatrices();
       return;
+    }
+
+    if (this.crowdReveal < 1) {
+      this.crowdReveal = Math.min(1, this.crowdReveal + delta * 3.0);
     }
 
     const FRONT_HEADING = -0.25;
@@ -1536,15 +1556,30 @@ export class KaratekaCrowd {
 
   syncMatrices() {
     const d = this._dummy;
+    const isIntro = this.mode === 'INTRO_PICK';
+    const revealEase = isIntro
+      ? 0
+      : 1 - Math.pow(1 - this.crowdReveal, 3);
+
     for (let i = 0; i < this.count; i++) {
+      if (i >= 2 && isIntro) {
+        d.position.set(this.posX[i], this.posY[i], this.posZ[i]);
+        d.rotation.set(0, this.heading[i], 0);
+        d.scale.setScalar(0);
+        d.updateMatrix();
+        this.mesh.setMatrixAt(i, d.matrix);
+        continue;
+      }
+
       d.position.set(this.posX[i], this.posY[i], this.posZ[i]);
       d.rotation.set(0, this.heading[i], 0);
       const heroBoost =
         this.heroTimer[i] > 0 ? 1 + Math.min(this.heroTimer[i] / 1.5, 1) * 0.22 : 1;
-      const s =
+      const baseScale =
         i === this.grabbedIndex
           ? this.scale[i] * 1.2
           : this.scale[i] * heroBoost;
+      const s = i >= 2 ? baseScale * revealEase : baseScale;
       d.scale.setScalar(s);
       d.updateMatrix();
       this.mesh.setMatrixAt(i, d.matrix);

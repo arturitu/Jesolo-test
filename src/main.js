@@ -4,7 +4,6 @@ import { Experience } from './experience/Experience.js';
 const canvas = document.querySelector('#webgl-canvas');
 const topHud = document.querySelector('#top-hud');
 const balanceRed = document.querySelector('#balance-red');
-const btnReset = document.querySelector('#btn-reset');
 const introSelect = document.querySelector('#intro-select');
 const pickAkaBtn = document.querySelector('#pick-aka');
 const pickAoBtn = document.querySelector('#pick-ao');
@@ -61,5 +60,4 @@ const handleReset = () => {
   experience.resetMatch();
 };
 
-btnReset.addEventListener('click', handleReset);
 victoryPill.addEventListener('click', handleReset);
