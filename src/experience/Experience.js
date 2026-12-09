@@ -200,6 +200,31 @@ export class Experience {
     );
   }
 
+  selectIntroTeam(team) {
+    if (this.crowd.mode !== 'INTRO_PICK') return;
+    const chosenIdx = team === 'blue' ? 1 : 0;
+    const info = this.crowd.startFromIntro(chosenIdx);
+
+    this.diorama.spawnConfetti(info.x, info.y, info.z, info.isAo, 22);
+    this.diorama.spawnRipple(
+      info.x,
+      info.z,
+      2.3,
+      info.isAo ? 0x2463d8 : 0xd93838,
+      info.y,
+    );
+    this.callbacks.onIntroHajime?.(info.isAo ? 'blue' : 'red');
+
+    const isPortrait = this.camera.aspect < 1;
+    this.panTarget.copy(BASE_TARGET);
+    this.zoomTarget = isPortrait ? 27.5 : 23.5;
+    this.followZoom = isPortrait ? 19.0 : 15.5;
+    this.preGrabZoom = this.followZoom;
+    this.introZoomOutTimer = 1.35;
+    this.pendingFollowIndex = info.index;
+    this.followedIndex = -1;
+  }
+
   bindEvents() {
     this.onResize = () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -210,7 +235,7 @@ export class Experience {
     };
 
     this.onPointerDown = (event) => {
-      // Intro 1v1 pick: tap Red or Blue -> big HAJIME!, cinematic zoom out, then follow your pick!
+      // Fallback if the user taps the canvas directly during INTRO_PICK
       if (this.crowd.mode === 'INTRO_PICK') {
         this.setPointerNDC(event.clientX, event.clientY);
         this.raycaster.setFromCamera(this.pointer, this.camera);
@@ -218,25 +243,7 @@ export class Experience {
           this.raycaster.ray,
           this.pointer.x,
         );
-        const info = this.crowd.startFromIntro(chosenIdx);
-        this.diorama.spawnConfetti(info.x, info.y, info.z, info.isAo, 18);
-        this.diorama.spawnRipple(
-          info.x,
-          info.z,
-          2.1,
-          info.isAo ? 0x2463d8 : 0xd93838,
-          info.y,
-        );
-        this.callbacks.onIntroHajime?.(info.isAo ? 'blue' : 'red');
-
-        const isPortrait = this.camera.aspect < 1;
-        this.panTarget.copy(BASE_TARGET);
-        this.zoomTarget = isPortrait ? 27.5 : 23.5;
-        this.followZoom = isPortrait ? 19.0 : 15.5;
-        this.preGrabZoom = this.followZoom;
-        this.introZoomOutTimer = 1.35;
-        this.pendingFollowIndex = info.index;
-        this.followedIndex = -1;
+        this.selectIntroTeam(chosenIdx === 1 ? 'blue' : 'red');
         return;
       }
 

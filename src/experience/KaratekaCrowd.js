@@ -774,13 +774,53 @@ export class KaratekaCrowd {
   }
 
   /**
-   * Starts the match right after picking Red (0) or Blue (1) in the intro:
-   * triggers a joyful start hop on the chosen fighter and wakes all 100 karatekas into ROAM!
+   * Starts the match right after picking AKA Red (0) or AO Blue (1) in the intro:
+   * applies a randomized starting momentum (34%..66% for the chosen team) across
+   * Piazza Brescia zones so every match opens either with an edge, even, or as a comeback!
    */
   startFromIntro(chosenIndex) {
     const idx = chosenIndex === 1 ? 1 : 0;
+    const chosenTeam = idx; // 0 = Aka Red, 1 = Ao Blue
+    const enemyTeam = chosenTeam === 0 ? 1 : 0;
+
     this.mode = 'ROAM';
     this.modeTimer = 0;
+
+    // Randomize how well or badly your chosen color starts (-16..+16 fighters from 50/50!)
+    const shift = Math.round((Math.random() * 2 - 1) * 16);
+    if (shift !== 0) {
+      const fromTeam = shift > 0 ? enemyTeam : chosenTeam;
+      const toTeam = shift > 0 ? chosenTeam : enemyTeam;
+      const flipsNeeded = Math.abs(shift);
+
+      // Collect eligible candidates (never flip the two center intro fighters 0 & 1)
+      const candidates = [];
+      for (let j = 2; j < this.count; j++) {
+        if (this.teamArray[j] === fromTeam) {
+          candidates.push(j);
+        }
+      }
+
+      // Shuffle candidates by zone clusters so zones look organically contested/dominated
+      const zonePriority = Array.from({ length: ZONES.length }, (_, z) => z).sort(
+        () => Math.random() - 0.5,
+      );
+      candidates.sort((a, b) => {
+        const za = this.zoneIdx[a] >= 0 ? zonePriority[this.zoneIdx[a]] : 99;
+        const zb = this.zoneIdx[b] >= 0 ? zonePriority[this.zoneIdx[b]] : 99;
+        if (za !== zb) return za - zb;
+        return Math.random() - 0.5;
+      });
+
+      const flips = Math.min(flipsNeeded, candidates.length);
+      for (let k = 0; k < flips; k++) {
+        const agent = candidates[k];
+        this.teamArray[agent] = toTeam;
+        this.displayTeam[agent] = toTeam;
+        this.lookArray[agent * 2] = toTeam;
+      }
+      this.lookAttr.needsUpdate = true;
+    }
 
     // Chosen fighter leaps into action with a brief hero spark
     this.hopVel[idx] = 2.8;
@@ -789,6 +829,11 @@ export class KaratekaCrowd {
 
     const other = idx === 0 ? 1 : 0;
     this.hopVel[other] = 1.6;
+
+    // Immediately broadcast the randomized starting balance so the top bar reflects it!
+    this.lastReportedRed = -1;
+    this.lastReportedBlue = -1;
+    this.reportBalance();
 
     return {
       index: idx,

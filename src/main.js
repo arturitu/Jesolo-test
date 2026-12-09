@@ -5,6 +5,9 @@ const canvas = document.querySelector('#webgl-canvas');
 const topHud = document.querySelector('#top-hud');
 const balanceRed = document.querySelector('#balance-red');
 const btnReset = document.querySelector('#btn-reset');
+const introSelect = document.querySelector('#intro-select');
+const pickAkaBtn = document.querySelector('#pick-aka');
+const pickAoBtn = document.querySelector('#pick-ao');
 const hajimeBanner = document.querySelector('#hajime-banner');
 const victoryPill = document.querySelector('#victory-pill');
 const victoryDot = document.querySelector('#victory-dot');
@@ -27,6 +30,7 @@ function playHajimeBanner(team) {
 
 const experience = new Experience(canvas, {
   onIntroHajime: (team) => {
+    introSelect.hidden = true;
     topHud.classList.remove('is-hidden');
     playHajimeBanner(team);
   },
@@ -44,12 +48,16 @@ const experience = new Experience(canvas, {
   },
 });
 
+pickAkaBtn.addEventListener('click', () => experience.selectIntroTeam('red'));
+pickAoBtn.addEventListener('click', () => experience.selectIntroTeam('blue'));
+
 const handleReset = () => {
   if (hajimeTimeout) clearTimeout(hajimeTimeout);
   hajimeBanner.hidden = true;
   hajimeBanner.classList.remove('is-playing');
   victoryPill.hidden = true;
   topHud.classList.add('is-hidden');
+  introSelect.hidden = false;
   experience.resetMatch();
 };
 
