@@ -5,18 +5,18 @@ import { KaratekaCrowd } from './KaratekaCrowd.js';
 import { Atmosphere } from './Atmosphere.js';
 
 // Front-right 3/4 architectural perspective matching 1796859047627.jpg (showcasing the East +X facade & far-left Wheel!)
-const FIXED_VIEW_DIR = new THREE.Vector3(0.46, 0.36, 0.81).normalize();
-const BASE_TARGET = new THREE.Vector3(-0.35, 1.05, 0.15);
-const INTRO_TARGET = new THREE.Vector3(0.2, 0.38, 4.25);
+const FIXED_VIEW_DIR = new THREE.Vector3(0.46, 0.35, 0.82).normalize();
+const BASE_TARGET = new THREE.Vector3(-0.35, 1.35, 0.25);
+const INTRO_TARGET = new THREE.Vector3(0.2, 0.38, 6.2);
 
 // Ground-plane pan basis aligned with screen left/right & up/down
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const CAM_RIGHT = new THREE.Vector3().crossVectors(WORLD_UP, FIXED_VIEW_DIR).normalize();
 const CAM_FORWARD = new THREE.Vector3(-FIXED_VIEW_DIR.x, 0, -FIXED_VIEW_DIR.z).normalize();
 
-// Full pan limits so macro zoom can reach every playable corner
-const PAN_BOUNDS = { minX: -8.5, maxX: 9.2, minZ: -4.8, maxZ: 6.4 };
-const GRAB_MACRO_ZOOM = 16.5;
+// Full pan limits so macro zoom can reach every corner of the 40x32 panorama
+const PAN_BOUNDS = { minX: -12.0, maxX: 12.5, minZ: -6.5, maxZ: 8.5 };
+const GRAB_MACRO_ZOOM = 18.0;
 
 export class Experience {
   constructor(canvas, callbacks = {}) {
@@ -193,7 +193,7 @@ export class Experience {
       this.groundPlane,
       this.hitPoint,
     );
-    if (planeHit && Math.abs(planeHit.x) <= 14.0 && Math.abs(planeHit.z) <= 11.0) {
+    if (planeHit && Math.abs(planeHit.x) <= 20.0 && Math.abs(planeHit.z) <= 16.0) {
       return planeHit;
     }
     return null;
@@ -247,7 +247,7 @@ export class Experience {
 
     const isPortrait = this.camera.aspect < 1;
     this.panTarget.copy(BASE_TARGET);
-    this.zoomTarget = isPortrait ? 38.5 : 32.5;
+    this.zoomTarget = isPortrait ? 52.0 : 44.5;
     this.followZoom = isPortrait ? 23.5 : 19.0;
     this.preGrabZoom = this.followZoom;
     this.introZoomOutTimer = 1.35;
@@ -472,15 +472,15 @@ export class Experience {
   updateCameraForViewport(applyImmediately = false) {
     const isPortrait = this.camera.aspect < 1;
     this.minZoom = 7.2;
-    this.maxZoom = isPortrait ? 58 : 48;
-    this.followZoom = isPortrait ? 24.0 : 19.5;
+    this.maxZoom = isPortrait ? 78 : 66;
+    this.followZoom = isPortrait ? 25.0 : 20.5;
 
     if (applyImmediately) {
       if (this.crowd.mode === 'INTRO_PICK') {
         this.zoomTarget = isPortrait ? 10.2 : 7.8;
         this.panTarget.copy(INTRO_TARGET);
       } else {
-        this.zoomTarget = isPortrait ? 38.5 : 32.5;
+        this.zoomTarget = isPortrait ? 52.0 : 44.5;
         this.panTarget.copy(BASE_TARGET);
       }
       this.zoomCurrent = this.zoomTarget;
