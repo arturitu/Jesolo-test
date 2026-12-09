@@ -4,29 +4,26 @@ import { createKaratekaGeometry } from './KaratekaGeometry.js';
 // Expanded walkable Piazza Brescia playable bounds (22.4 x 16.8 maquette, excludes perimeter streets & Wheel pocket)
 const BOUNDS = { minX: -8.2, maxX: 8.6, minZ: -4.2, maxZ: 5.7 };
 
-// Palazzo del Turismo origin in world space (matches PalazzoTurismo.js)
-const PX = 0.65;
-const PZ = -0.85;
+// Palazzo del Turismo origin in world space (matches restored PalazzoTurismo.js)
+const PX = 0.45;
+const PZ = -1.05;
 
-// 4 flush corner roof blocks integrated seamlessly into the main Palazzo plateau (matches PalazzoTurismo.js)
+// 4 high corner stair towers (matches PalazzoTurismo.js)
 const TOWERS = [
-  { x: PX - 1.45, z: PZ + 0.62, half: 0.36, y: 2.06 },
-  { x: PX + 0.92, z: PZ + 0.78, half: 0.36, y: 2.06 },
-  { x: PX - 1.18, z: PZ - 1.58, half: 0.36, y: 2.06 },
-  { x: PX + 1.25, z: PZ - 1.35, half: 0.36, y: 2.06 },
+  { x: PX - 1.58, z: PZ + 1.25, half: 0.41, y: 2.57 },
+  { x: PX + 0.72, z: PZ + 1.25, half: 0.41, y: 2.57 },
+  { x: PX - 1.48, z: PZ - 1.35, half: 0.41, y: 2.57 },
+  { x: PX + 1.48, z: PZ - 1.35, half: 0.41, y: 2.57 },
 ];
 
-// Clean, spacious combat territories across Palazzo roofs, terraces, lawns & plazas (STRICTLY in front of the rear-left Wheel!)
+// Clean, spacious combat territories across Palazzo roofs, terraces, flat lawns & plazas (STRICTLY in front of the rear-left Wheel!)
 const ZONES = [
   // Rooftop & mid-level terraces on Palazzo del Turismo
-  { name: 'center-hall', minX: PX - 1.05, maxX: PX + 0.9, minZ: PZ - 1.05, maxZ: PZ + 0.5 },
-  { name: 'west-vaults', minX: PX - 2.95, maxX: PX - 1.75, minZ: PZ - 1.35, maxZ: PZ + 0.55 },
-  { name: 'east-vaults', minX: PX + 1.35, maxX: PX + 3.05, minZ: PZ - 0.65, maxZ: PZ + 0.75 },
-  { name: 'ne-vaults', minX: PX + 0.95, maxX: PX + 2.85, minZ: PZ - 2.0, maxZ: PZ - 1.1 },
-  { name: 'foyer-roof', minX: PX - 1.75, maxX: PX + 0.85, minZ: PZ + 1.3, maxZ: PZ + 2.35 },
-  { name: 'tropicarium-roof', minX: PX - 4.15, maxX: PX - 2.55, minZ: PZ + 0.25, maxZ: PZ + 1.55 },
-  { name: 'entrance-landing', minX: PX - 1.7, maxX: PX + 0.15, minZ: PZ + 2.45, maxZ: PZ + 3.45 },
-  { name: 'mosaic-terrace', minX: PX + 1.15, maxX: PX + 2.8, minZ: PZ + 1.25, maxZ: PZ + 2.75 },
+  { name: 'roof-center', minX: PX - 1.1, maxX: PX + 1.1, minZ: PZ - 1.05, maxZ: PZ + 0.65 },
+  { name: 'roof-left', minX: PX - 2.95, maxX: PX - 1.5, minZ: PZ - 1.55, maxZ: PZ + 0.85 },
+  { name: 'roof-right', minX: PX + 1.5, maxX: PX + 2.95, minZ: PZ - 1.55, maxZ: PZ + 0.85 },
+  { name: 'foyer-roof', minX: PX - 2.65, maxX: PX + 0.65, minZ: PZ + 1.3, maxZ: PZ + 2.45 },
+  { name: 'terrace', minX: PX + 1.15, maxX: PX + 3.25, minZ: PZ + 1.0, maxZ: PZ + 2.6 },
   // Ground-level Piazza Brescia plazas & flat green lawns (open area directly in front of the Wheel!)
   { name: 'wheel-forecourt-north', minX: -7.6, maxX: -4.4, minZ: 1.2, maxZ: 3.1 },
   { name: 'wheel-forecourt-south', minX: -7.6, maxX: -3.4, minZ: 3.3, maxZ: 5.45 },
@@ -50,10 +47,10 @@ function isBlockedGround(x, z) {
 }
 
 /**
- * Simplified 3-tier analytical surface height of the Piazza Brescia maquette at world (x, z).
+ * Analytical surface height matching restored PalazzoTurismo.js + flat plazas & lawns.
  */
 export function getSurfaceHeight(x, z) {
-  // 1. Flush corner blocks on main roof plateau (y = 2.06)
+  // 1. High corner towers (y = 2.57)
   for (let i = 0; i < TOWERS.length; i++) {
     const t = TOWERS[i];
     if (Math.abs(x - t.x) <= t.half && Math.abs(z - t.z) <= t.half) {
@@ -65,87 +62,67 @@ export function getSurfaceHeight(x, z) {
   const lx = x - PX;
   const lz = z - PZ;
 
-  // 2. Central flat courtyard roof (y = 1.98)
-  if (lx >= -1.45 && lx <= 1.25 && lz >= -1.45 && lz <= 0.85) {
-    return 1.98;
+  // 2. Central flat arena roof (y = 2.01)
+  if (lx >= -1.42 && lx <= 1.42 && lz >= -1.38 && lz <= 0.98) {
+    return 2.01;
   }
 
-  // 3. West Wing 3 cream barrel vaults running N-S
-  if (lx >= -3.2 && lx <= -1.35 && lz >= -1.65 && lz <= 0.75) {
-    const bays = [-2.82, -2.26, -1.7];
+  // 3. Left & right parallel North-South corrugated barrel vaults (x = ±1.61, ±2.28, ±2.95)
+  if (Math.abs(lx) >= 1.28 && Math.abs(lx) <= 3.3 && lz >= -1.7 && lz <= 1.1) {
+    const absLx = Math.abs(lx);
+    const bays = [1.61, 2.28, 2.95];
     let bestH = 1.88;
     for (let b = 0; b < bays.length; b++) {
-      const dx = Math.abs(lx - bays[b]);
-      if (dx < 0.31) {
-        const arch = Math.sqrt(Math.max(0, 0.31 * 0.31 - dx * dx)) * 0.62;
+      const dx = Math.abs(absLx - bays[b]);
+      if (dx < 0.32) {
+        const arch = Math.sqrt(Math.max(0, 0.32 * 0.32 - dx * dx)) * 0.72;
         bestH = Math.max(bestH, 1.88 + arch);
       }
     }
     return bestH;
   }
 
-  // 4. North-East Wing 2 cool gray barrel vaults running E-W
-  if (lx >= 0.45 && lx <= 3.05 && lz >= -2.22 && lz <= -0.9) {
-    const bays = [-1.85, -1.24];
-    let bestH = 1.88;
-    for (let b = 0; b < bays.length; b++) {
-      const dz = Math.abs(lz - bays[b]);
-      if (dz < 0.32) {
-        const arch = Math.sqrt(Math.max(0, 0.32 * 0.32 - dz * dz)) * 0.62;
-        bestH = Math.max(bestH, 1.88 + arch);
-      }
-    }
-    return bestH;
-  }
-
-  // 5. South-East Wing 3 cream barrel vaults running E-W
-  if (lx >= 1.05 && lx <= 3.35 && lz >= -0.9 && lz <= 1.02) {
-    const bays = [-0.55, 0.06, 0.67];
+  // 4. Rear East-West barrel vaults (z = -1.98, -1.45)
+  if (lx >= -1.35 && lx <= 1.35 && lz >= -2.35 && lz <= -1.1) {
+    const bays = [-1.98, -1.45];
     let bestH = 1.88;
     for (let b = 0; b < bays.length; b++) {
       const dz = Math.abs(lz - bays[b]);
-      if (dz < 0.31) {
-        const arch = Math.sqrt(Math.max(0, 0.31 * 0.31 - dz * dz)) * 0.64;
+      if (dz < 0.34) {
+        const arch = Math.sqrt(Math.max(0, 0.34 * 0.34 - dz * dz)) * 0.74;
         bestH = Math.max(bestH, 1.88 + arch);
       }
     }
     return bestH;
   }
 
-  // 6. Remaining main Palazzo core roof
-  if (lx >= -3.35 && lx <= 3.35 && lz >= -2.28 && lz <= 1.58) {
+  // 5. Remaining main Palazzo core roof
+  if (lx >= -3.38 && lx <= 3.38 && lz >= -2.3 && lz <= 1.6) {
     return 1.88;
   }
 
-  // 7. Front foyer flat slate roof (y = 1.22)
-  if (lx >= -2.3 && lx <= 1.2 && lz >= 1.1 && lz <= 2.45) {
-    return 1.22;
+  // 6. Front dark foyer roof (y = 1.26)
+  if (lx >= -2.9 && lx <= 1.0 && lz >= 1.15 && lz <= 2.55) {
+    return 1.26;
   }
 
-  // 8. Left Tropicarium annex flat roof (y = 0.94)
-  if (lx >= -4.45 && lx <= -2.32 && lz >= 0.02 && lz <= 1.78) {
-    return 0.94;
+  // 7. Left Tropicarium annex roof (y = 0.97)
+  if (lx >= -4.31 && lx <= -2.79 && lz >= -0.15 && lz <= 2.05) {
+    return 0.97;
   }
 
-  // 9. Elevated entrance bridge landing + front-right mosaic terrace (unified mid deck y = 0.66)
-  if (lx >= -1.96 && lx <= 0.42 && lz >= 2.25 && lz <= 3.6) {
-    return 0.66;
-  }
-  if (lx >= 0.85 && lx <= 3.12 && lz >= 1.1 && lz <= 2.95) {
-    return 0.66;
+  // 8. Signature front-right concentric-square mosaic terrace (y = 0.68)
+  if (lx >= 1.04 && lx <= 3.42 && lz >= 0.88 && lz <= 2.75) {
+    return 0.68;
   }
 
-  // 10. Grand front staircase & east staircase (smooth slopes from y = 0.66 -> 0.0)
-  if (lx >= -1.88 && lx <= 0.32 && lz >= 3.6 && lz <= 4.95) {
-    const t = THREE.MathUtils.clamp((lz - 3.6) / 1.35, 0, 1);
-    return THREE.MathUtils.lerp(0.66, 0.0, t);
-  }
-  if (lx >= 3.1 && lx <= 4.0 && lz >= 1.5 && lz <= 2.75) {
-    const t = THREE.MathUtils.clamp((lx - 3.1) / 0.9, 0, 1);
-    return THREE.MathUtils.lerp(0.66, 0.0, t);
+  // 9. Grand white travertine entrance staircase (smooth slope from y=0.54 down to y=0.0)
+  if (lx >= -2.12 && lx <= -0.48 && lz >= 2.58 && lz <= 3.92) {
+    const t = THREE.MathUtils.clamp((lz - 2.58) / 1.34, 0, 1);
+    return THREE.MathUtils.lerp(0.54, 0.0, t);
   }
 
-  // 11. Completely flat ground plaza & green lawns
+  // 10. Completely flat ground plaza & green lawns
   return 0.0;
 }
 
@@ -687,7 +664,7 @@ export class KaratekaCrowd {
         this.headYaw[i] = angleDiff(this.heading[i], -0.27);
         this.lookArray[i * 4 + 3] = this.headYaw[i];
         this.scale[i] = 1.24;
-        this.zoneIdx[i] = 10;
+        this.zoneIdx[i] = 7;
         this.velX[i] = 0;
         this.velZ[i] = 0;
         continue;

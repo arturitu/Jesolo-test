@@ -141,7 +141,7 @@ export function createPlazaTexture() {
     ctx.restore();
   };
 
-  drawSoftAO(0.65, -0.85, 4.7, 3.3, 0.22); // Palazzo footprint AO
+  drawSoftAO(0.45, -1.05, 4.7, 3.3, 0.22); // Palazzo footprint AO
   drawSoftAO(-7.35, -2.05, 1.9, 1.4, 0.22); // Chibi Wheel base AO
 
   ctx.strokeStyle = 'rgba(130, 114, 92, 0.2)';
@@ -297,5 +297,21 @@ export function createEntranceLandingTexture() {
     ctx.fill();
   }
   ctx.restore();
+  return toTexture(canvas);
+}
+
+export function createPalazzoSignTexture() {
+  const { canvas, ctx } = makeCanvas(512, 96);
+  ctx.fillStyle = '#f6f2ea';
+  ctx.fillRect(0, 0, 512, 96);
+  ctx.strokeStyle = '#6b655c';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, 504, 88);
+
+  ctx.fillStyle = '#2d3742';
+  ctx.font = '800 34px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PALAZZO DEL TURISMO', 256, 50);
   return toTexture(canvas);
 }
