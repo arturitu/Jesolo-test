@@ -12,12 +12,13 @@ const experience = new Experience(canvas, {
     const pct = Math.max(0, Math.min(100, redRatio * 100));
     balanceRed.style.width = `${pct.toFixed(1)}%`;
 
-    if (winner) {
-      victoryDot.classList.toggle('is-blue', winner === 'blue');
-      victoryPill.hidden = false;
-    } else {
+    if (!winner) {
       victoryPill.hidden = true;
     }
+  },
+  onVictoryTada: (winner) => {
+    victoryDot.classList.toggle('is-blue', winner === 'blue');
+    victoryPill.hidden = false;
   },
 });
 

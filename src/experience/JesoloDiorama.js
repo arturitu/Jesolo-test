@@ -373,9 +373,9 @@ export class JesoloDiorama {
   }
 
   buildConfettiPool() {
-    this.confettiCount = 240;
+    this.confettiCount = 720;
     this.confettiCursor = 0;
-    const geo = this.track(new THREE.PlaneGeometry(0.088, 0.088));
+    const geo = this.track(new THREE.PlaneGeometry(0.092, 0.092));
     const mat = this.track(
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -392,6 +392,8 @@ export class JesoloDiorama {
     this.cSpin = new Float32Array(this.confettiCount * 3);
     this.cAge = new Float32Array(this.confettiCount);
     this.cLife = new Float32Array(this.confettiCount);
+    this.cScale = new Float32Array(this.confettiCount);
+    this.cGrav = new Float32Array(this.confettiCount);
     this.cActive = new Uint8Array(this.confettiCount);
 
     this._cDummy = new THREE.Object3D();
@@ -410,7 +412,7 @@ export class JesoloDiorama {
   }
 
   /**
-   * Pops a joyful "Tada!" fountain of 12 matte geometric mini-confetti tiles
+   * Pops a joyful "Tada!" fountain of matte geometric mini-confetti tiles
    * in the winning team color + warm gold + chalk white right above a conversion!
    */
   spawnConfetti(x, y, z, isAo, count = 12) {
@@ -443,12 +445,84 @@ export class JesoloDiorama {
 
       this.cAge[idx] = 0;
       this.cLife[idx] = 0.65 + Math.random() * 0.35;
+      this.cScale[idx] = 1.0;
+      this.cGrav[idx] = 9.8;
       this.cActive[idx] = 1;
 
       const hex = palette[k % palette.length];
       this.confettiMesh.setColorAt(idx, this._cColor.setHex(hex));
     }
     this.confettiMesh.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * Launches a massive stadium-style "SUPER TADA!" confetti eruption in the winning team's colors
+   * across the whole victory formation in Piazza Brescia!
+   */
+  spawnSuperTada(isAo, isEncore = false) {
+    const palette = isAo
+      ? [0x1c62e8, 0x2a7cff, 0x5ca9ff, 0x1647b5, 0x2a7cff, 0xf5c84c, 0xfcfaf5]
+      : [0xe62b34, 0xff4249, 0xc41c24, 0xff6b6b, 0xe62b34, 0xf5c84c, 0xfcfaf5];
+
+    const cannons = isEncore
+      ? [
+          { x: -3.8, z: 3.4 },
+          { x: 0.0, z: 3.1 },
+          { x: 3.8, z: 3.4 },
+        ]
+      : [
+          { x: -5.4, z: 3.6 },
+          { x: -2.7, z: 3.0 },
+          { x: 0.0, z: 2.7 },
+          { x: 2.7, z: 3.0 },
+          { x: 5.4, z: 3.6 },
+        ];
+
+    const perCannon = isEncore ? 60 : 68;
+    const ringColor = isAo ? 0x2463d8 : 0xe03238;
+
+    for (let c = 0; c < cannons.length; c++) {
+      const origin = cannons[c];
+      if (!isEncore || c === 1) {
+        this.spawnRipple(origin.x, origin.z, isEncore ? 3.8 : 4.6, ringColor, 0.02);
+      }
+
+      for (let k = 0; k < perCannon; k++) {
+        const idx = this.confettiCursor;
+        this.confettiCursor = (this.confettiCursor + 1) % this.confettiCount;
+        const b = idx * 3;
+
+        const angle = (k / perCannon) * Math.PI * 2 + Math.random() * 0.7;
+        const spread = 1.1 + Math.random() * 4.4;
+
+        this.cPos[b] = origin.x + (Math.random() - 0.5) * 0.9;
+        this.cPos[b + 1] = 0.55 + Math.random() * 0.5;
+        this.cPos[b + 2] = origin.z + (Math.random() - 0.5) * 0.9;
+
+        this.cVel[b] = Math.cos(angle) * spread;
+        this.cVel[b + 1] = 5.8 + Math.random() * 4.8;
+        this.cVel[b + 2] = Math.sin(angle) * spread * 0.85;
+
+        this.cRot[b] = Math.random() * Math.PI * 2;
+        this.cRot[b + 1] = Math.random() * Math.PI * 2;
+        this.cRot[b + 2] = Math.random() * Math.PI * 2;
+
+        this.cSpin[b] = (Math.random() - 0.5) * 11;
+        this.cSpin[b + 1] = (Math.random() - 0.5) * 11;
+        this.cSpin[b + 2] = (Math.random() - 0.5) * 11;
+
+        this.cAge[idx] = 0;
+        this.cLife[idx] = 2.1 + Math.random() * 1.45;
+        this.cScale[idx] = 1.55 + Math.random() * 1.15;
+        this.cGrav[idx] = 5.4;
+        this.cActive[idx] = 1;
+
+        const hex = palette[(k + c * 2) % palette.length];
+        this.confettiMesh.setColorAt(idx, this._cColor.setHex(hex));
+      }
+    }
+    this.confettiMesh.instanceColor.needsUpdate = true;
+    this.wheel.triggerSpinBoost();
   }
 
   spawnRipple(x, z, maxScale = 2.0, colorHex = 0xe8b55d, y = 0) {
@@ -521,19 +595,26 @@ export class JesoloDiorama {
       const b = i * 3;
       this.cVel[b] *= drag;
       this.cVel[b + 2] *= drag;
-      this.cVel[b + 1] -= 9.8 * delta;
+      this.cVel[b + 1] -= this.cGrav[i] * delta;
 
       this.cPos[b] += this.cVel[b] * delta;
       this.cPos[b + 1] += this.cVel[b + 1] * delta;
       this.cPos[b + 2] += this.cVel[b + 2] * delta;
 
+      if (this.cPos[b + 1] < 0.04) {
+        this.cPos[b + 1] = 0.04;
+        this.cVel[b + 1] = 0;
+        this.cVel[b] *= 0.7;
+        this.cVel[b + 2] *= 0.7;
+      }
+
       this.cRot[b] += this.cSpin[b] * delta;
       this.cRot[b + 1] += this.cSpin[b + 1] * delta;
       this.cRot[b + 2] += this.cSpin[b + 2] * delta;
 
-      const popIn = Math.min(t / 0.1, 1);
-      const fadeOut = t > 0.62 ? 1 - (t - 0.62) / 0.38 : 1;
-      const s = popIn * fadeOut;
+      const popIn = Math.min(t / 0.08, 1);
+      const fadeOut = t > 0.68 ? 1 - (t - 0.68) / 0.32 : 1;
+      const s = popIn * fadeOut * this.cScale[i];
 
       d.position.set(this.cPos[b], this.cPos[b + 1], this.cPos[b + 2]);
       d.rotation.set(this.cRot[b], this.cRot[b + 1], this.cRot[b + 2]);

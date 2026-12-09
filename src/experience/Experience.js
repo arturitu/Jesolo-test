@@ -65,15 +65,22 @@ export class Experience {
           this.diorama.spawnRipple(x, z, 0.85, isAo ? 0x2463d8 : 0xd93838, y);
         }
       },
-      onBalanceChange: (balance) => {
-        if (balance.winner) {
-          const isBlue = balance.winner === 'blue';
-          this.diorama.wheel.triggerSpinBoost();
-          this.diorama.spawnConfetti(-3.2, 0.2, 3.2, isBlue, 24);
-          this.diorama.spawnConfetti(1.2, 2.2, -1.8, isBlue, 24);
-          this.diorama.spawnConfetti(3.5, 0.2, 3.8, isBlue, 24);
-          this.diorama.spawnConfetti(-5.4, 4.5, -1.5, isBlue, 24);
+      onVictoryStart: () => {
+        this.isGrabbingKarateka = false;
+        this.shouldReturnZoom = false;
+        this.diorama.setMagnetIndicator(false);
+        const isPortrait = this.camera.aspect < 1;
+        this.panTarget.set(0, 0.8, 2.75);
+        this.zoomTarget = isPortrait ? 25.5 : 20.5;
+        this.preGrabZoom = this.zoomTarget;
+      },
+      onVictoryTada: (isBlue, isEncore) => {
+        this.diorama.spawnSuperTada(isBlue, isEncore);
+        if (!isEncore) {
+          this.callbacks.onVictoryTada?.(isBlue ? 'blue' : 'red');
         }
+      },
+      onBalanceChange: (balance) => {
         this.callbacks.onBalanceChange?.(balance);
       },
     });

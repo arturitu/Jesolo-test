@@ -134,13 +134,14 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
   float action = anim.z;
   float hop = anim.w;
 
-  // Action IDs ordered so walk (0) <-> punch (1) <-> kick (2) NEVER pass through bow (4) or grabbed (3)!
+  // Action IDs ordered so walk (0) <-> punch (1) <-> kick (2) NEVER pass through grab (3), bow (4) or cheer (5)!
   float punchFactor = clamp(1.0 - abs(action - 1.0) * 1.8, 0.0, 1.0);
   float kickFactor  = clamp(1.0 - abs(action - 2.0) * 1.8, 0.0, 1.0);
   float grabFactor  = clamp(1.0 - abs(action - 3.0) * 1.8, 0.0, 1.0);
   float bowFactor   = clamp(1.0 - abs(action - 4.0) * 1.8, 0.0, 1.0);
+  float cheerFactor = clamp(1.0 - abs(action - 5.0) * 1.8, 0.0, 1.0);
   float fightFactor = clamp(punchFactor + kickFactor, 0.0, 1.0);
-  float walkMask    = (1.0 - bowFactor) * (1.0 - fightFactor) * (1.0 - grabFactor);
+  float walkMask    = (1.0 - bowFactor) * (1.0 - fightFactor) * (1.0 - grabFactor) * (1.0 - cheerFactor);
 
   vec3 p = transformed - aPivot;
 
@@ -151,6 +152,7 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
   float leftPunch  = max(0.0, punchWave) * punchFactor;
   float rightPunch = max(0.0, -punchWave) * punchFactor;
   float kickWave   = max(0.0, sin(phase * 1.9)) * kickFactor;
+  float cheerWave  = sin(phase * 3.2) * 0.18 * cheerFactor;
 
   float angleX = 0.0;
   float angleZ = 0.0;
@@ -160,11 +162,11 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
   } else if (aPartId > 2.8 && aPartId < 3.7) {
     angleX = -legSwing + fightFactor * 0.18 - kickWave * 1.5;
   } else if (aPartId > 3.8 && aPartId < 4.7) {
-    angleX = armSwing - fightFactor * 0.85 - leftPunch * 0.88;
-    angleZ = -fightFactor * 0.16;
+    angleX = armSwing - fightFactor * 0.85 - leftPunch * 0.88 - cheerFactor * 2.65;
+    angleZ = -fightFactor * 0.16 - cheerFactor * 0.36 + cheerWave;
   } else if (aPartId > 4.8 && aPartId < 5.7) {
-    angleX = -armSwing - fightFactor * 0.85 - rightPunch * 0.92;
-    angleZ = fightFactor * 0.16;
+    angleX = -armSwing - fightFactor * 0.85 - rightPunch * 0.92 - cheerFactor * 2.65;
+    angleZ = fightFactor * 0.16 + cheerFactor * 0.36 - cheerWave;
   }
 
   if (abs(angleX) > 0.001) {
@@ -176,10 +178,11 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
 
   transformed = p + aPivot;
 
-  // Forward Rei bow: positive angle rotates +Y head/torso FORWARD toward +Z
+  // Smooth forward Rei bow: anim.y carries bowDepth (0 -> 1 -> 0) for crisp respectful bows!
   if (bowFactor > 0.001 && (aPartId < 1.5 || aPartId > 3.7)) {
+    float bowDepth = clamp(anim.y, 0.0, 1.0);
     vec3 bp = transformed - vec3(0.0, 0.12, 0.0);
-    bp.yz = rot2(bp.yz, bowFactor * 0.94);
+    bp.yz = rot2(bp.yz, bowFactor * bowDepth * 0.96);
     transformed = bp + vec3(0.0, 0.12, 0.0);
   }
 
@@ -479,8 +482,6 @@ export class KaratekaCrowd {
     let redCount = 0;
     let blueCount = 0;
     for (let i = 0; i < this.count; i++) {
-      // Count active arena/rooftop fighters (excluding neutral Wheel reserve riders unless match ended)
-      if (this.wheelCabin[i] >= 0 && !this.winner) continue;
       if (this.teamArray[i] < 0.5) {
         redCount += 1;
       } else {
@@ -488,22 +489,11 @@ export class KaratekaCrowd {
       }
     }
 
-    const total = redCount + blueCount || 1;
-    const redRatio = redCount / total;
-
     if (!this.winner && (redCount === 0 || blueCount === 0)) {
-      this.winner = redCount > 0 ? 'red' : 'blue';
-      this.celebrateTimer = 2.6;
-      const winVal = this.winner === 'red' ? 0 : 1;
-      for (let i = 0; i < this.count; i++) {
-        this.teamArray[i] = winVal;
-        this.pressure[i] = 0;
-        if (i !== this.grabbedIndex) {
-          this.hopVel[i] = 2.4 + Math.random() * 1.1;
-        }
-      }
-      redCount = this.winner === 'red' ? this.count : 0;
-      blueCount = this.winner === 'blue' ? this.count : 0;
+      const winColor = redCount > 0 ? 'red' : 'blue';
+      this.triggerVictoryCeremony(winColor);
+      redCount = winColor === 'red' ? this.count : 0;
+      blueCount = winColor === 'blue' ? this.count : 0;
     }
 
     if (redCount !== this.lastReportedRed || blueCount !== this.lastReportedBlue) {
@@ -518,7 +508,73 @@ export class KaratekaCrowd {
     }
   }
 
+  /**
+   * Victory Ceremony:
+   * 1) All 100 karatekas stop fighting and line up cleanly in a 5x20 formation on Piazza Brescia.
+   * 2) Synchronized bow to the front (Shomen ni rei).
+   * 3) Turn 90° and synchronized bow to the side.
+   * 4) Turn front, raise arms, jump for joy, and launch a massive team-colored SUPER TADA!
+   */
+  triggerVictoryCeremony(winner) {
+    this.winner = winner;
+    this.grabbedIndex = -1;
+    this.grabHoverCabin = -1;
+    this.magnetActive = false;
+    this.heroTimer.fill(0);
+    this.pressure.fill(0);
+    this.mode = 'VICTORY_FORM';
+    this.modeTimer = 0;
+    this._victoryTadaFired = false;
+    this._victoryEncoreFired = false;
+
+    const winVal = winner === 'red' ? 0 : 1;
+    for (let i = 0; i < this.count; i++) {
+      this.teamArray[i] = winVal;
+      this.wheelCabin[i] = -1;
+      this.velX[i] = 0;
+      this.velZ[i] = 0;
+    }
+
+    // Assign 5 rows x 20 columns in front Piazza Brescia sorted by (Z, X) so nobody crosses paths!
+    const rows = 5;
+    const cols = Math.ceil(this.count / rows);
+    const minX = -6.1;
+    const maxX = 6.1;
+    const minZ = 2.05;
+    const maxZ = 5.05;
+
+    const indices = Array.from({ length: this.count }, (_, idx) => idx);
+    indices.sort((a, b) => this.posZ[a] - this.posZ[b]);
+
+    for (let r = 0; r < rows; r++) {
+      const start = r * cols;
+      const end = Math.min(start + cols, this.count);
+      const band = indices.slice(start, end);
+      band.sort((a, b) => this.posX[a] - this.posX[b]);
+
+      const rowZ = rows > 1 ? THREE.MathUtils.lerp(minZ, maxZ, r / (rows - 1)) : (minZ + maxZ) * 0.5;
+      for (let c = 0; c < band.length; c++) {
+        const agentIdx = band[c];
+        const colX =
+          band.length > 1
+            ? THREE.MathUtils.lerp(minX, maxX, c / (band.length - 1))
+            : 0;
+        this.formTargetX[agentIdx] = colX;
+        this.formTargetZ[agentIdx] = rowZ;
+        this.formHeading[agentIdx] = -0.25; // Facing directly toward the viewer
+
+        // Give elevated rooftop/tower fighters a graceful leap down into formation!
+        if (this.posY[agentIdx] > 0.45) {
+          this.hopVel[agentIdx] = 2.5 + Math.random() * 0.8;
+        }
+      }
+    }
+
+    this.callbacks.onVictoryStart?.(winner === 'blue');
+  }
+
   pickKarateka(ray, maxDistance = 0.72) {
+    if (this.winner) return -1;
     let bestIdx = -1;
     let bestRayDist = maxDistance;
     let bestCamDist = Infinity;
@@ -772,13 +828,35 @@ export class KaratekaCrowd {
     this.elapsedTime += delta;
     this.shaderUniforms.uTime.value = this.elapsedTime;
 
-    if (this.celebrateTimer > 0) {
-      this.celebrateTimer = Math.max(0, this.celebrateTimer - delta);
-    }
+    const FRONT_HEADING = -0.25;
+    const SIDE_HEADING = FRONT_HEADING + Math.PI * 0.5;
 
     if (this.mode !== 'ROAM') {
       this.modeTimer += delta;
-      if (this.mode === 'FORMING' && this.modeTimer >= 2.0) {
+      if (this.mode === 'VICTORY_FORM' && this.modeTimer >= 2.0) {
+        this.mode = 'VICTORY_BOW_FRONT';
+        this.modeTimer = 0;
+      } else if (this.mode === 'VICTORY_BOW_FRONT' && this.modeTimer >= 1.4) {
+        this.mode = 'VICTORY_BOW_SIDE';
+        this.modeTimer = 0;
+      } else if (this.mode === 'VICTORY_BOW_SIDE' && this.modeTimer >= 1.7) {
+        this.mode = 'VICTORY_CHEER';
+        this.modeTimer = 0;
+        if (!this._victoryTadaFired) {
+          this._victoryTadaFired = true;
+          for (let i = 0; i < this.count; i++) {
+            this.hopVel[i] = 2.7 + Math.random() * 1.4;
+          }
+          this.callbacks.onVictoryTada?.(this.winner === 'blue', false);
+        }
+      } else if (
+        this.mode === 'VICTORY_CHEER' &&
+        !this._victoryEncoreFired &&
+        this.modeTimer >= 1.15
+      ) {
+        this._victoryEncoreFired = true;
+        this.callbacks.onVictoryTada?.(this.winner === 'blue', true);
+      } else if (this.mode === 'FORMING' && this.modeTimer >= 2.0) {
         this.mode = 'BOW';
         this.modeTimer = 0;
       } else if (this.mode === 'BOW' && this.modeTimer >= 1.35) {
@@ -802,8 +880,20 @@ export class KaratekaCrowd {
       }
     }
 
-    this.rebuildSpatialGrid();
-    this.targetedCount.fill(0);
+    const isVictoryMode = this.mode.startsWith('VICTORY_');
+    let currentBowDepth = 0;
+    if (this.mode === 'VICTORY_BOW_FRONT') {
+      currentBowDepth = computeBowCurve(this.modeTimer, 0.1, 0.44, 0.96, 1.32);
+    } else if (this.mode === 'VICTORY_BOW_SIDE') {
+      currentBowDepth = computeBowCurve(this.modeTimer, 0.36, 0.7, 1.22, 1.6);
+    } else if (this.mode === 'BOW') {
+      currentBowDepth = computeBowCurve(this.modeTimer, 0.08, 0.38, 0.98, 1.3);
+    }
+
+    if (!isVictoryMode) {
+      this.rebuildSpatialGrid();
+      this.targetedCount.fill(0);
+    }
 
     // Wide, super readable spacing so every duel has clear breathing room!
     const invCell = 1 / this.cellSize;
@@ -942,7 +1032,7 @@ export class KaratekaCrowd {
       let enemyHeroNearby = false;
       const sepStrength = this.mode === 'FORMING' ? 3.5 : 13.5;
 
-      if (this.mode !== 'BOW') {
+      if (!isVictoryMode && this.mode !== 'BOW') {
         for (let oz = -2; oz <= 2; oz++) {
           const nz = cz + oz;
           if (nz < 0 || nz >= this.gridRows) continue;
@@ -1023,16 +1113,82 @@ export class KaratekaCrowd {
         this.pressure[i] = Math.max(0, this.pressure[i] - 1.5 * delta);
       }
 
-      if (this.celebrateTimer > 0) {
-        // Joyful synchronized victory Rei bow & occasional celebratory hops!
-        vx *= 0.85;
-        vz *= 0.85;
-        targetAction = this.celebrateTimer < 1.5 ? 4.0 : 1.0;
-        if (targetAction === 4.0) {
-          this.actionState[i] = 4.0;
+      const isStationaryCeremony =
+        this.mode === 'BOW' ||
+        this.mode === 'VICTORY_BOW_FRONT' ||
+        this.mode === 'VICTORY_BOW_SIDE' ||
+        this.mode === 'VICTORY_CHEER';
+
+      if (this.mode === 'VICTORY_FORM') {
+        // All 100 winners stop fighting and trot smoothly into crisp 5x20 formation!
+        const dx = this.formTargetX[i] - x;
+        const dz = this.formTargetZ[i] - z;
+        const dist = Math.hypot(dx, dz);
+        maxSpeed = 6.8;
+        targetAction = 0.0;
+        if (dist > 0.14) {
+          const pull = Math.min(dist * 9.5, 16.0);
+          steerX += (dx / dist) * pull;
+          steerZ += (dz / dist) * pull;
+        } else {
+          x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-12 * delta));
+          z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-12 * delta));
+          vx *= 0.72;
+          vz *= 0.72;
+          lockHeading = true;
+          this.heading[i] = lerpAngle(
+            this.heading[i],
+            FRONT_HEADING,
+            1 - Math.exp(-12 * delta),
+          );
         }
-        if (this.hopY[i] === 0 && Math.random() < delta * 0.9) {
-          this.hopVel[i] = 2.0 + Math.random() * 0.9;
+      } else if (this.mode === 'VICTORY_BOW_FRONT') {
+        // Phase 2: Synchronized bow to the front!
+        x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-12 * delta));
+        z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-12 * delta));
+        y = THREE.MathUtils.lerp(y, getSurfaceHeight(x, z), 1 - Math.exp(-12 * delta));
+        vx = 0;
+        vz = 0;
+        lockHeading = true;
+        this.heading[i] = lerpAngle(
+          this.heading[i],
+          FRONT_HEADING,
+          1 - Math.exp(-14 * delta),
+        );
+        targetAction = 4.0;
+        this.actionState[i] = 4.0;
+      } else if (this.mode === 'VICTORY_BOW_SIDE') {
+        // Phase 3: Crisp 90-degree turn and synchronized bow to the side!
+        x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-12 * delta));
+        z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-12 * delta));
+        y = THREE.MathUtils.lerp(y, getSurfaceHeight(x, z), 1 - Math.exp(-12 * delta));
+        vx = 0;
+        vz = 0;
+        lockHeading = true;
+        this.heading[i] = lerpAngle(
+          this.heading[i],
+          SIDE_HEADING,
+          1 - Math.exp(-14 * delta),
+        );
+        targetAction = 4.0;
+        this.actionState[i] = 4.0;
+      } else if (this.mode === 'VICTORY_CHEER') {
+        // Phase 4: Turn front, raise both arms in V, and jump for joy under the SUPER TADA!
+        x = THREE.MathUtils.lerp(x, this.formTargetX[i], 1 - Math.exp(-12 * delta));
+        z = THREE.MathUtils.lerp(z, this.formTargetZ[i], 1 - Math.exp(-12 * delta));
+        y = THREE.MathUtils.lerp(y, getSurfaceHeight(x, z), 1 - Math.exp(-12 * delta));
+        vx = 0;
+        vz = 0;
+        lockHeading = true;
+        this.heading[i] = lerpAngle(
+          this.heading[i],
+          FRONT_HEADING,
+          1 - Math.exp(-14 * delta),
+        );
+        targetAction = 5.0;
+        this.actionState[i] = 5.0;
+        if (this.hopY[i] === 0 && Math.random() < delta * 2.4) {
+          this.hopVel[i] = 2.4 + Math.random() * 1.35;
         }
       } else if (this.mode === 'FORMING') {
         const dx = this.formTargetX[i] - x;
@@ -1142,7 +1298,7 @@ export class KaratekaCrowd {
         }
       }
 
-      if (this.mode !== 'BOW') {
+      if (!isStationaryCeremony) {
         vx += steerX * delta;
         vz += steerZ * delta;
 
@@ -1157,7 +1313,14 @@ export class KaratekaCrowd {
 
         const nextY = getSurfaceHeight(nextX, nextZ);
         const dy = nextY - y;
-        if (Math.abs(dy) <= 0.42 || this.hopY[i] > 0.15) {
+        if (this.mode === 'VICTORY_FORM') {
+          x = nextX;
+          z = nextZ;
+          if (dy < -0.35 && this.hopY[i] === 0) {
+            this.hopVel[i] = 2.0;
+          }
+          y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-10 * delta));
+        } else if (Math.abs(dy) <= 0.42 || this.hopY[i] > 0.15) {
           x = nextX;
           z = nextZ;
           y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
@@ -1192,11 +1355,13 @@ export class KaratekaCrowd {
         }
       }
 
-      this.actionState[i] = THREE.MathUtils.lerp(
-        this.actionState[i],
-        targetAction,
-        1 - Math.exp(-12 * delta),
-      );
+      if (!isStationaryCeremony) {
+        this.actionState[i] = THREE.MathUtils.lerp(
+          this.actionState[i],
+          targetAction,
+          1 - Math.exp(-12 * delta),
+        );
+      }
 
       const finalSpeed = Math.hypot(vx, vz);
       this.phase[i] += delta * (5.2 + finalSpeed * 5.0);
@@ -1207,9 +1372,16 @@ export class KaratekaCrowd {
       this.velX[i] = vx;
       this.velZ[i] = vz;
 
+      const isBowPose =
+        this.mode === 'BOW' ||
+        this.mode === 'VICTORY_BOW_FRONT' ||
+        this.mode === 'VICTORY_BOW_SIDE';
+
       const base4 = i * 4;
       this.animArray[base4] = this.phase[i];
-      this.animArray[base4 + 1] = Math.min(finalSpeed * 0.72, 1.3);
+      this.animArray[base4 + 1] = isBowPose
+        ? currentBowDepth
+        : Math.min(finalSpeed * 0.72, 1.3);
       this.animArray[base4 + 2] = this.actionState[i];
       this.animArray[base4 + 3] = this.hopY[i];
 
@@ -1252,4 +1424,16 @@ function lerpAngle(a, b, t) {
   let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (diff < -Math.PI) diff += Math.PI * 2;
   return a + diff * t;
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function computeBowCurve(t, start, holdStart, holdEnd, end) {
+  if (t <= start || t >= end) return 0;
+  if (t < holdStart) return smoothstep(start, holdStart, t);
+  if (t <= holdEnd) return 1;
+  return 1 - smoothstep(holdEnd, end, t);
 }
