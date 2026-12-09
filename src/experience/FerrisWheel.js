@@ -1,56 +1,63 @@
 import * as THREE from 'three';
 
 /**
- * Full-scale architectural Ligne-Claire Ferris Wheel (The Wheel of Venice)
- * matched detail-for-detail to 1796859047627.jpg:
- * - Positioned cleanly on the far left (-10.2, 0, -0.35)
- * - Radius 3.25, Hub Y 4.35, 16 gravity-leveled panoramic gondolas
- * - Double-truss outer rim with diagonal lattice struts, radial spokes & A-frame cross-braces
- * - Curved arched boarding pavilion & stepped entry deck at the base
+ * Clean, cute pastel Ferris Wheel (white steel + crimson gondolas & hub + warm amber deck)
+ * matching the simple color palette of 1796857632784.jpg, positioned on the left (-7.2, 0, -0.5)
+ * so it frames the arena cleanly without getting in the way of gameplay.
  */
 export class FerrisWheel {
   constructor() {
     this.group = new THREE.Group();
-    this.group.position.set(-10.2, 0, -0.35);
-    this.group.rotation.y = 0.36;
+    this.group.position.set(-7.2, 0, -0.5);
+    this.group.rotation.y = 0.32;
 
-    this.hubY = 4.35;
-    this.radius = 3.25;
-    this.cabinCount = 16;
+    this.hubY = 3.35;
+    this.radius = 2.45;
+    this.cabinCount = 14;
 
-    this.baseSpinSpeed = 0.16;
+    this.baseSpinSpeed = 0.18;
     this.boostSpinSpeed = 0;
     this.wheelAngle = 0;
 
     this.disposables = [];
 
-    this.paperMat = this.track(
+    this.steelMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xfefdfc,
-        roughness: 0.9,
-        metalness: 0.0,
+        color: 0xf7f5f0,
+        roughness: 0.65,
+        metalness: 0.08,
       }),
     );
 
-    this.paperShadeMat = this.track(
+    this.redMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xf0f2f5,
-        roughness: 0.9,
-        metalness: 0.0,
+        color: 0xdc3842,
+        roughness: 0.58,
+        metalness: 0.04,
       }),
     );
 
     this.glassMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xe6edf5,
-        roughness: 0.38,
-        metalness: 0.08,
+        color: 0x3b586e,
+        roughness: 0.25,
+        metalness: 0.25,
       }),
     );
 
-    this.inkMat = this.track(
-      new THREE.LineBasicMaterial({
-        color: 0x1b1f27,
+    this.amberDeckMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xf1b254,
+        roughness: 0.85,
+        metalness: 0.0,
+      }),
+    );
+
+    this.basePadMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xe6dfd3,
+        roughness: 0.9,
+        metalness: 0.0,
       }),
     );
 
@@ -64,53 +71,34 @@ export class FerrisWheel {
     return resource;
   }
 
-  addOutlined(geo, mat, parent, x = 0, y = 0, z = 0, threshold = 24) {
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(x, y, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-
-    const edges = this.track(new THREE.EdgesGeometry(geo, threshold));
-    const lines = new THREE.LineSegments(edges, this.inkMat);
-    lines.position.set(x, y, z);
-    parent.add(lines);
-    return mesh;
-  }
-
   buildBaseAndLegs() {
-    // Stepped concrete base pad + boarding deck
-    const padGeo = this.track(new THREE.BoxGeometry(3.4, 0.22, 2.5));
-    this.addOutlined(padGeo, this.paperMat, this.group, 0, 0.11, 0);
-
-    const deckGeo = this.track(new THREE.BoxGeometry(2.7, 0.14, 1.35));
-    this.addOutlined(deckGeo, this.paperShadeMat, this.group, 0, 0.24, 0.95);
-
-    // Curved arched boarding pavilion canopy at the base (exact match to drawing!)
-    const canopyGeo = this.track(
-      new THREE.CylinderGeometry(0.62, 0.62, 1.92, 16, 1, false, 0, Math.PI),
+    const pad = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(2.6, 0.16, 1.9)),
+      this.basePadMat,
     );
-    canopyGeo.rotateZ(Math.PI * 0.5);
-    canopyGeo.scale(1, 0.64, 1.0);
-    this.addOutlined(canopyGeo, this.paperMat, this.group, 0, 0.82, 0.95, 24);
+    pad.position.set(0, 0.08, 0);
+    pad.castShadow = true;
+    pad.receiveShadow = true;
+    this.group.add(pad);
 
-    const postGeo = this.track(new THREE.BoxGeometry(0.06, 0.58, 0.06));
-    for (const px of [-0.82, 0.82]) {
-      for (const pz of [0.54, 1.36]) {
-        this.addOutlined(postGeo, this.paperMat, this.group, px, 0.58, pz);
-      }
-    }
+    const amberDeck = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(2.15, 0.12, 1.0)),
+      this.amberDeckMat,
+    );
+    amberDeck.position.set(0, 0.18, 0.72);
+    amberDeck.castShadow = true;
+    amberDeck.receiveShadow = true;
+    this.group.add(amberDeck);
 
-    // Four crisp A-frame steel legs
+    // Four clean white A-frame legs
     const legOffsets = [
-      [-1.48, 0.18, 0.78, 0, this.hubY, 0.46],
-      [1.48, 0.18, 0.78, 0, this.hubY, 0.46],
-      [-1.48, 0.18, -0.78, 0, this.hubY, -0.46],
-      [1.48, 0.18, -0.78, 0, this.hubY, -0.46],
+      [-1.08, 0.14, 0.56, 0, this.hubY, 0.36],
+      [1.08, 0.14, 0.56, 0, this.hubY, 0.36],
+      [-1.08, 0.14, -0.56, 0, this.hubY, -0.36],
+      [1.08, 0.14, -0.56, 0, this.hubY, -0.36],
     ];
 
-    const legGeo = this.track(new THREE.CylinderGeometry(0.072, 0.105, 1, 8));
-    const legEdges = this.track(new THREE.EdgesGeometry(legGeo, 25));
+    const legGeo = this.track(new THREE.CylinderGeometry(0.068, 0.098, 1, 10));
     const up = new THREE.Vector3(0, 1, 0);
 
     for (const [x1, y1, z1, x2, y2, z2] of legOffsets) {
@@ -118,33 +106,42 @@ export class FerrisWheel {
       const end = new THREE.Vector3(x2, y2, z2);
       const dir = end.clone().sub(start);
       const len = dir.length();
-      const mid = start.clone().addScaledVector(dir, 0.5);
-      const quat = new THREE.Quaternion().setFromUnitVectors(up, dir.normalize());
 
-      const leg = new THREE.Mesh(legGeo, this.paperMat);
+      const leg = new THREE.Mesh(legGeo, this.steelMat);
       leg.scale.set(1, len, 1);
-      leg.position.copy(mid);
-      leg.quaternion.copy(quat);
+      leg.position.copy(start).addScaledVector(dir, 0.5);
+      leg.quaternion.setFromUnitVectors(up, dir.normalize());
       leg.castShadow = true;
       this.group.add(leg);
-
-      const line = new THREE.LineSegments(legEdges, this.inkMat);
-      line.scale.set(1, len, 1);
-      line.position.copy(mid);
-      line.quaternion.copy(quat);
-      this.group.add(line);
     }
 
-    // Horizontal cross-braces between A-frame legs
-    const braceGeo = this.track(new THREE.BoxGeometry(1.75, 0.08, 0.08));
+    // Horizontal cross-braces
+    const braceGeo = this.track(new THREE.CylinderGeometry(0.038, 0.038, 1.35, 8));
     for (const zSign of [-1, 1]) {
-      this.addOutlined(braceGeo, this.paperMat, this.group, 0, 2.05, zSign * 0.62);
+      const brace = new THREE.Mesh(braceGeo, this.steelMat);
+      brace.rotation.z = Math.PI * 0.5;
+      brace.position.set(0, 1.65, zSign * 0.46);
+      this.group.add(brace);
     }
 
-    // Chunky central hub disc with crisp ink outline
-    const hubGeo = this.track(new THREE.CylinderGeometry(0.42, 0.42, 1.08, 18));
-    hubGeo.rotateX(Math.PI * 0.5);
-    this.addOutlined(hubGeo, this.paperMat, this.group, 0, this.hubY, 0, 24);
+    // Central axle + signature crimson hub medallions
+    const axle = new THREE.Mesh(
+      this.track(new THREE.CylinderGeometry(0.18, 0.18, 0.9, 16)),
+      this.steelMat,
+    );
+    axle.rotation.x = Math.PI * 0.5;
+    axle.position.y = this.hubY;
+    axle.castShadow = true;
+    this.group.add(axle);
+
+    const hubGeo = this.track(new THREE.SphereGeometry(0.36, 16, 12));
+    hubGeo.scale(1, 1, 0.45);
+    for (const zSign of [-1, 1]) {
+      const medallion = new THREE.Mesh(hubGeo, this.redMat);
+      medallion.position.set(0, this.hubY, zSign * 0.42);
+      medallion.castShadow = true;
+      this.group.add(medallion);
+    }
   }
 
   buildRotatingWheel() {
@@ -152,60 +149,43 @@ export class FerrisWheel {
     this.wheelPivot.position.y = this.hubY;
     this.group.add(this.wheelPivot);
 
-    // Outer double-truss rim + mid & inner rings
-    const ringSpecs = [
-      { r: this.radius, tube: 0.058 },
-      { r: this.radius * 0.88, tube: 0.032 },
-      { r: this.radius * 0.62, tube: 0.026 },
-      { r: this.radius * 0.34, tube: 0.022 },
-    ];
+    const outerGeo = this.track(new THREE.TorusGeometry(this.radius, 0.06, 10, 56));
+    const innerGeo = this.track(new THREE.TorusGeometry(this.radius * 0.55, 0.03, 8, 40));
 
-    for (const spec of ringSpecs) {
-      const ringGeo = this.track(new THREE.TorusGeometry(spec.r, spec.tube, 8, 56));
-      const ringEdge = this.track(new THREE.EdgesGeometry(ringGeo, 35));
-      for (const zOff of [-0.32, 0.32]) {
-        const ring = new THREE.Mesh(ringGeo, this.paperMat);
-        ring.position.z = zOff;
-        ring.castShadow = true;
-        this.wheelPivot.add(ring);
+    for (const zOff of [-0.26, 0.26]) {
+      const outer = new THREE.Mesh(outerGeo, this.steelMat);
+      outer.position.z = zOff;
+      outer.castShadow = true;
+      this.wheelPivot.add(outer);
 
-        const edge = new THREE.LineSegments(ringEdge, this.inkMat);
-        edge.position.z = zOff;
-        this.wheelPivot.add(edge);
-      }
+      const inner = new THREE.Mesh(innerGeo, this.steelMat);
+      inner.position.z = zOff * 0.85;
+      this.wheelPivot.add(inner);
     }
 
-    // Crisp radial spokes + diagonal rim truss struts (single LineSegments draw call!)
-    const spokePts = [];
-    const innerR = this.radius * 0.88;
+    // Instanced radial spokes
+    const spokeGeo = this.track(new THREE.CylinderGeometry(0.018, 0.018, this.radius, 6));
+    const spokeMesh = new THREE.InstancedMesh(spokeGeo, this.steelMat, this.cabinCount * 2);
+    const dummy = new THREE.Object3D();
+    let idx = 0;
     for (let i = 0; i < this.cabinCount; i++) {
-      const a0 = (i / this.cabinCount) * Math.PI * 2;
-      const a1 = ((i + 1) / this.cabinCount) * Math.PI * 2;
-      const cx0 = Math.cos(a0) * this.radius;
-      const cy0 = Math.sin(a0) * this.radius;
-      const ix0 = Math.cos(a0) * innerR;
-      const iy0 = Math.sin(a0) * innerR;
-      const cx1 = Math.cos(a1) * this.radius;
-      const cy1 = Math.sin(a1) * this.radius;
-
-      for (const zOff of [-0.32, 0.32]) {
-        spokePts.push(0, 0, zOff, cx0, cy0, zOff);
-        // Diagonal outer-rim truss strut
-        spokePts.push(ix0, iy0, zOff, cx1, cy1, zOff);
+      const angle = (i / this.cabinCount) * Math.PI * 2;
+      const midR = this.radius * 0.5;
+      for (const zOff of [-0.25, 0.25]) {
+        dummy.position.set(Math.cos(angle) * midR, Math.sin(angle) * midR, zOff);
+        dummy.rotation.set(0, 0, angle - Math.PI * 0.5);
+        dummy.updateMatrix();
+        spokeMesh.setMatrixAt(idx++, dummy.matrix);
       }
-      // Cross-tie bar between front and back rim
-      spokePts.push(cx0, cy0, -0.32, cx0, cy0, 0.32);
     }
-    const spokeGeo = this.track(new THREE.BufferGeometry());
-    spokeGeo.setAttribute('position', new THREE.Float32BufferAttribute(spokePts, 3));
-    this.wheelPivot.add(new THREE.LineSegments(spokeGeo, this.inkMat));
+    spokeMesh.instanceMatrix.needsUpdate = true;
+    this.wheelPivot.add(spokeMesh);
 
-    // 16 gravity-leveled panoramic architectural gondolas
+    // 14 gravity-leveled crimson gondolas
     this.cabins = [];
-    const bodyGeo = this.track(new THREE.BoxGeometry(0.42, 0.44, 0.36));
-    const bodyEdges = this.track(new THREE.EdgesGeometry(bodyGeo, 20));
-    const winGeo = this.track(new THREE.BoxGeometry(0.43, 0.18, 0.28));
-    const hangerGeo = this.track(new THREE.CylinderGeometry(0.016, 0.016, 0.22, 6));
+    const hangerGeo = this.track(new THREE.CylinderGeometry(0.016, 0.016, 0.52, 6));
+    const shellGeo = this.track(new THREE.CapsuleGeometry(0.17, 0.14, 5, 10));
+    const glassGeo = this.track(new THREE.CylinderGeometry(0.178, 0.172, 0.12, 10));
 
     for (let i = 0; i < this.cabinCount; i++) {
       const angle = (i / this.cabinCount) * Math.PI * 2;
@@ -216,23 +196,20 @@ export class FerrisWheel {
         0,
       );
 
+      const bar = new THREE.Mesh(hangerGeo, this.steelMat);
+      bar.rotation.x = Math.PI * 0.5;
+      cabinGroup.add(bar);
+
       const pod = new THREE.Group();
-      pod.position.y = -0.28;
+      pod.position.y = -0.22;
 
-      const hanger = new THREE.Mesh(hangerGeo, this.paperShadeMat);
-      hanger.position.y = 0.22;
-      pod.add(hanger);
+      const shell = new THREE.Mesh(shellGeo, this.redMat);
+      shell.castShadow = true;
+      pod.add(shell);
 
-      const body = new THREE.Mesh(bodyGeo, this.paperMat);
-      body.castShadow = true;
-      pod.add(body);
-
-      const outline = new THREE.LineSegments(bodyEdges, this.inkMat);
-      pod.add(outline);
-
-      const win = new THREE.Mesh(winGeo, this.glassMat);
-      win.position.y = 0.04;
-      pod.add(win);
+      const glass = new THREE.Mesh(glassGeo, this.glassMat);
+      glass.position.y = 0.015;
+      pod.add(glass);
 
       cabinGroup.add(pod);
       this.wheelPivot.add(cabinGroup);
@@ -242,7 +219,7 @@ export class FerrisWheel {
 
   buildHitTarget() {
     const hitGeo = this.track(
-      new THREE.CylinderGeometry(this.radius + 0.45, this.radius + 0.45, 1.0, 20),
+      new THREE.CylinderGeometry(this.radius + 0.35, this.radius + 0.35, 0.9, 20),
     );
     const hitMat = this.track(new THREE.MeshBasicMaterial({ visible: false }));
     this.hitMesh = new THREE.Mesh(hitGeo, hitMat);
@@ -255,9 +232,7 @@ export class FerrisWheel {
     this.boostSpinSpeed = Math.min(this.boostSpinSpeed + 0.65, 1.35);
   }
 
-  setNightFactor() {
-    // Crisp daylight ink-line aesthetic
-  }
+  setNightFactor() {}
 
   update(delta) {
     this.boostSpinSpeed *= Math.exp(-1.5 * delta);
