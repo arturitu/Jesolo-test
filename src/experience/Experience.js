@@ -412,7 +412,7 @@ export class Experience {
         );
         if (wheelHits.length > 0) {
           this.diorama.wheel.triggerSpinBoost();
-          this.diorama.spawnRipple(-7.45, 1.05, 2.4, 0xffd57a, 0.2);
+          this.diorama.spawnRipple(-7.35, -2.05, 2.8, 0xffd57a, 0.2);
         }
       }
     };

@@ -11,13 +11,13 @@ import { createStripedAwningTexture } from './TextureFactory.js';
 export class FerrisWheel {
   constructor() {
     this.group = new THREE.Group();
-    this.group.position.set(-7.45, 0, 1.05);
+    this.group.position.set(-7.35, 0, -2.05);
     this.group.rotation.y = 0.22;
 
-    this.hubY = 2.28;
-    this.radius = 1.55;
-    this.cabinCount = 12;
-    this.ledCount = 24;
+    this.hubY = 2.95;
+    this.radius = 2.05;
+    this.cabinCount = 14;
+    this.ledCount = 28;
 
     this.baseSpinSpeed = 0.2;
     this.boostSpinSpeed = 0;
@@ -136,13 +136,13 @@ export class FerrisWheel {
 
     // Four chunky white chibi A-frame legs
     const legOffsets = [
-      [-0.75, 0.12, 0.48, 0, this.hubY, 0.32],
-      [0.75, 0.12, 0.48, 0, this.hubY, 0.32],
-      [-0.75, 0.12, -0.48, 0, this.hubY, -0.32],
-      [0.75, 0.12, -0.48, 0, this.hubY, -0.32],
+      [-0.95, 0.12, 0.56, 0, this.hubY, 0.36],
+      [0.95, 0.12, 0.56, 0, this.hubY, 0.36],
+      [-0.95, 0.12, -0.56, 0, this.hubY, -0.36],
+      [0.95, 0.12, -0.56, 0, this.hubY, -0.36],
     ];
 
-    const legGeo = this.track(new THREE.CylinderGeometry(0.068, 0.095, 1, 10));
+    const legGeo = this.track(new THREE.CylinderGeometry(0.072, 0.1, 1, 10));
     const up = new THREE.Vector3(0, 1, 0);
 
     for (const [x1, y1, z1, x2, y2, z2] of legOffsets) {
@@ -161,11 +161,11 @@ export class FerrisWheel {
     }
 
     // Horizontal cross-braces
-    const braceGeo = this.track(new THREE.CylinderGeometry(0.036, 0.036, 1.02, 8));
+    const braceGeo = this.track(new THREE.CylinderGeometry(0.038, 0.038, 1.24, 8));
     for (const zSign of [-1, 1]) {
       const brace = new THREE.Mesh(braceGeo, this.steelMat);
       brace.rotation.z = Math.PI * 0.5;
-      brace.position.set(0, 1.12, zSign * 0.39);
+      brace.position.set(0, 1.45, zSign * 0.46);
       this.group.add(brace);
     }
 

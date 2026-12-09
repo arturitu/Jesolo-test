@@ -3,7 +3,9 @@ import { Experience } from './experience/Experience.js';
 
 const canvas = document.querySelector('#webgl-canvas');
 const topHud = document.querySelector('#top-hud');
+const balanceBar = document.querySelector('#balance-bar');
 const balanceRed = document.querySelector('#balance-red');
+const balanceDivider = document.querySelector('.balance-divider');
 const introSelect = document.querySelector('#intro-select');
 const pickAkaBtn = document.querySelector('#pick-aka');
 const pickAoBtn = document.querySelector('#pick-ao');
@@ -36,6 +38,10 @@ const experience = new Experience(canvas, {
   onBalanceChange: ({ redRatio, winner }) => {
     const pct = Math.max(0, Math.min(100, redRatio * 100));
     balanceRed.style.width = `${pct.toFixed(1)}%`;
+    if (balanceDivider) {
+      balanceDivider.style.left = `${pct.toFixed(1)}%`;
+    }
+    balanceBar.classList.toggle('is-complete', pct <= 0.1 || pct >= 99.9);
 
     if (!winner) {
       victoryPill.hidden = true;

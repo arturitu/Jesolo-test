@@ -142,7 +142,7 @@ export function createPlazaTexture() {
   };
 
   drawSoftAO(0.65, -0.85, 4.7, 3.3, 0.22); // Palazzo footprint AO
-  drawSoftAO(-7.45, 1.05, 1.6, 1.2, 0.2); // Chibi Wheel base AO
+  drawSoftAO(-7.35, -2.05, 1.9, 1.4, 0.22); // Chibi Wheel base AO
 
   ctx.strokeStyle = 'rgba(130, 114, 92, 0.2)';
   ctx.lineWidth = 8;

@@ -18,8 +18,7 @@ export class JesoloDiorama {
     this.group.add(this.wheel.group);
 
     this.buildPlinthAndPlaza();
-    this.buildLawnsAndHedges();
-    this.buildPlazaBollards();
+    this.buildFlatGreenLawns();
     this.buildTactileIndicators();
     this.buildConfettiPool();
 
@@ -77,7 +76,7 @@ export class JesoloDiorama {
     this.groundMesh.receiveShadow = true;
     this.group.add(this.groundMesh);
 
-    // Architectural maquette base skirt matching clean gallery model look
+    // Clean beige architectural maquette skirt
     const stoneSkirt = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(22.4, 0.56, 16.8)),
       maquetteSideMat,
@@ -96,21 +95,14 @@ export class JesoloDiorama {
     this.group.add(lowerPlinth);
   }
 
-  buildLawnsAndHedges() {
+  buildFlatGreenLawns() {
+    // 100% flat green lawn zones flush with the ground — zero 3D hedges, bollards, or trees to get in the way!
     const grassTex = this.track(createGrassTexture());
     const grassMat = this.track(
       new THREE.MeshStandardMaterial({
         map: grassTex,
         color: 0x82b859,
         roughness: 0.94,
-        metalness: 0.0,
-      }),
-    );
-
-    const hedgeMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x4b7438,
-        roughness: 0.95,
         metalness: 0.0,
       }),
     );
@@ -123,34 +115,19 @@ export class JesoloDiorama {
       }),
     );
 
-    // Helper for clean box lawn zones (tree-free)
-    const addLawnSlab = (x, z, w, d, h = 0.04) => {
+    const addFlatLawn = (x, z, w, d) => {
       const slab = new THREE.Mesh(
-        this.track(new THREE.BoxGeometry(w, h, d)),
+        this.track(new THREE.PlaneGeometry(w, d)),
         grassMat,
       );
-      slab.position.set(x, h * 0.5, z);
+      slab.rotation.x = -Math.PI * 0.5;
+      slab.position.set(x, 0.004, z);
       slab.receiveShadow = true;
       this.group.add(slab);
       return slab;
     };
 
-    const addHedgeSeg = (x1, z1, x2, z2, width = 0.16, height = 0.24) => {
-      const dx = x2 - x1;
-      const dz = z2 - z1;
-      const len = Math.hypot(dx, dz);
-      const hedge = new THREE.Mesh(
-        this.track(new THREE.BoxGeometry(len, height, width)),
-        hedgeMat,
-      );
-      hedge.position.set((x1 + x2) * 0.5, height * 0.5 + 0.02, (z1 + z2) * 0.5);
-      hedge.rotation.y = -Math.atan2(dz, dx);
-      hedge.castShadow = true;
-      hedge.receiveShadow = true;
-      this.group.add(hedge);
-    };
-
-    // 1. Front angled green lawn & iconic sculpted olive hedges (in front-right of stairs)
+    // 1. Front angled green lawn polygon (flush on ground)
     const frontLawnShape = new THREE.Shape();
     frontLawnShape.moveTo(0.25, -2.55);
     frontLawnShape.lineTo(1.35, -3.55);
@@ -159,102 +136,35 @@ export class JesoloDiorama {
     frontLawnShape.lineTo(1.75, -5.55);
     frontLawnShape.closePath();
 
-    const frontLawnGeo = this.track(
-      new THREE.ExtrudeGeometry(frontLawnShape, {
-        depth: 0.045,
-        bevelEnabled: false,
-      }),
+    const frontLawn = new THREE.Mesh(
+      this.track(new THREE.ShapeGeometry(frontLawnShape)),
+      grassMat,
     );
-    frontLawnGeo.rotateX(-Math.PI * 0.5);
-    const frontLawn = new THREE.Mesh(frontLawnGeo, grassMat);
-    frontLawn.position.set(0, 0.002, 0);
+    frontLawn.rotation.x = -Math.PI * 0.5;
+    frontLawn.position.set(0, 0.004, 0);
     frontLawn.receiveShadow = true;
     this.group.add(frontLawn);
 
-    // Sculpted Y/L geometric hedges bounding the front-right lawn (matching reference render)
-    addHedgeSeg(0.25, 2.55, 1.35, 3.55, 0.16, 0.24);
-    addHedgeSeg(1.35, 3.55, 5.25, 3.25, 0.16, 0.24);
-    addHedgeSeg(0.55, 2.75, 1.85, 5.45, 0.15, 0.22);
-    addHedgeSeg(1.85, 5.45, 5.3, 5.45, 0.16, 0.24);
-    addHedgeSeg(5.3, 5.45, 5.3, 3.9, 0.16, 0.24);
+    // 2. Large East Park Rectangular Lawn
+    addFlatLawn(7.45, 1.65, 2.55, 5.4);
 
-    // 2. Large East Park Rectangular Lawn (x: 6.15..9.1, z: -1.45..4.65)
-    addLawnSlab(7.45, 1.65, 2.55, 5.4, 0.045);
-    addHedgeSeg(6.18, -0.55, 6.18, 0.75, 0.14, 0.2);
-    addHedgeSeg(6.18, 0.75, 6.75, 0.75, 0.14, 0.2);
+    // 3. North-West & North-East clean green park lawns + rear pockets
+    addFlatLawn(-4.8, -7.1, 6.4, 1.45);
+    addFlatLawn(4.6, -7.1, 6.2, 1.45);
+    addFlatLawn(-3.9, -3.55, 2.1, 1.25);
+    addFlatLawn(6.1, -3.55, 3.1, 1.25);
 
-    // Subtle tiny travertine square pad details inside East Lawn (from reference render)
-    const detailPad = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(0.42, 0.06, 0.42)),
-      stoneCurbMat,
-    );
-    detailPad.position.set(6.95, 0.03, 1.45);
-    detailPad.receiveShadow = true;
-    this.group.add(detailPad);
-
-    const detailBox = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(0.18, 0.12, 0.18)),
-      stoneCurbMat,
-    );
-    detailBox.position.set(7.75, 0.06, 0.25);
-    detailBox.castShadow = true;
-    this.group.add(detailBox);
-
-    // 3. North-West & North-East clean green lawn strips (NO trees)
-    addLawnSlab(-4.8, -7.1, 6.4, 1.45, 0.045);
-    addLawnSlab(4.6, -7.1, 6.2, 1.45, 0.045);
-    addLawnSlab(-4.85, -3.55, 2.9, 1.25, 0.04); // rear-left pocket beside Palazzo
-    addLawnSlab(6.1, -3.55, 3.1, 1.25, 0.04);  // rear-right pocket
-
-    // 4. Dedicated curved sidewalk & green lawn pad under the chibi Wheel (out of the way!)
+    // 4. Flat curved stone & grass pad under the rear-left Wheel (-7.35, -2.05)
     const wheelPadCurb = new THREE.Mesh(
-      this.track(new THREE.CylinderGeometry(2.35, 2.42, 0.035, 24)),
+      this.track(new THREE.CircleGeometry(2.55, 28)),
       stoneCurbMat,
     );
-    wheelPadCurb.position.set(-7.45, 0.017, 1.05);
+    wheelPadCurb.rotation.x = -Math.PI * 0.5;
+    wheelPadCurb.position.set(-7.35, 0.003, -2.05);
     wheelPadCurb.receiveShadow = true;
     this.group.add(wheelPadCurb);
 
-    addLawnSlab(-6.65, 2.25, 2.85, 1.65, 0.04);
-    addHedgeSeg(-8.05, 3.05, -5.25, 3.05, 0.14, 0.2);
-  }
-
-  buildPlazaBollards() {
-    // Clean travertine bollards along the south promenade & east lane (zero clutter)
-    const positions = [
-      [-6.5, 5.7],
-      [-5.1, 5.7],
-      [-3.7, 5.7],
-      [-2.3, 5.7],
-      [1.2, 5.7],
-      [2.6, 5.7],
-      [4.0, 5.7],
-      [5.4, 5.7],
-      [6.8, 5.7],
-      [8.2, 5.7],
-      [5.85, -3.8],
-      [5.85, -2.4],
-    ];
-
-    const geo = this.track(new THREE.CylinderGeometry(0.052, 0.06, 0.26, 8));
-    const mat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0xe6ddd0,
-        roughness: 0.72,
-        metalness: 0.05,
-      }),
-    );
-
-    const inst = new THREE.InstancedMesh(geo, mat, positions.length);
-    inst.castShadow = true;
-    const dummy = new THREE.Object3D();
-    positions.forEach(([x, z], i) => {
-      dummy.position.set(x, 0.13, z);
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
-    });
-    inst.instanceMatrix.needsUpdate = true;
-    this.group.add(inst);
+    addFlatLawn(-7.05, -0.55, 3.1, 2.2);
   }
 
   buildTactileIndicators() {
