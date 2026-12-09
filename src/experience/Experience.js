@@ -59,14 +59,14 @@ export class Experience {
     this.diorama = new JesoloDiorama();
     this.scene.add(this.diorama.group);
 
-    this.crowd = new KaratekaCrowd(240);
+    this.crowd = new KaratekaCrowd(240, this.diorama.wheel);
     this.scene.add(this.crowd.mesh);
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
 
     // Raycasting planes:
     // - groundPlane (y = 0) for magnet mode
-    // - grabPlane (y = GRAB_LIFT_Y + 0.23) so a lifted karateka stays glued 1:1 right under your fingertip!
+    // - grabPlane dynamically updated to the lifted karateka's exact 3D height!
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -134,7 +134,6 @@ export class Experience {
       this.pointerDownTime = performance.now();
       this.callbacks.onFirstInteraction?.();
 
-      // If a second finger touches down (pinch-to-zoom), release any active grab cleanly
       if (this.activePointers.size > 1) {
         if (this.isGrabbingKarateka) {
           this.isGrabbingKarateka = false;
@@ -150,29 +149,28 @@ export class Experience {
         if (hit) {
           this.isMagnetDragging = true;
           this.crowd.setMagnet(true, hit.x, hit.z);
-          this.diorama.setMagnetIndicator(true, hit.x, hit.z, 0xebb962);
+          this.diorama.setMagnetIndicator(true, hit.x, hit.z, 0xebb962, 0);
         }
         return;
       }
 
-      // Check if user touched an individual karateka to pick them up right under their finger!
+      // Check if user touched ANY karateka (plaza, rooftop, tower, or moving Ferris wheel!)
       this.setPointerNDC(event.clientX, event.clientY);
       this.raycaster.setFromCamera(this.pointer, this.camera);
       const pickedIdx = this.crowd.pickKarateka(this.raycaster.ray, 0.72);
 
       if (pickedIdx !== -1) {
-        const grabHit = this.raycastPlane(event.clientX, event.clientY, this.grabPlane);
-        const startX = grabHit ? grabHit.x : this.crowd.posX[pickedIdx];
-        const startZ = grabHit ? grabHit.z : this.crowd.posZ[pickedIdx];
         this.isGrabbingKarateka = true;
         this.controls.enabled = false;
-        const isAo = this.crowd.grabKarateka(pickedIdx, startX, startZ);
-        this.grabbedColor = isAo ? 0x2463d8 : 0xd93838;
+        const grabInfo = this.crowd.grabKarateka(pickedIdx);
+        this.grabPlane.constant = -grabInfo.liftPlaneY;
+        this.grabbedColor = grabInfo.isAo ? 0x2463d8 : 0xd93838;
         this.diorama.setMagnetIndicator(
           true,
           this.crowd.posX[pickedIdx],
           this.crowd.posZ[pickedIdx],
           this.grabbedColor,
+          grabInfo.surfaceY,
         );
         return;
       }
@@ -182,15 +180,17 @@ export class Experience {
 
     this.onPointerMove = (event) => {
       if (this.isGrabbingKarateka && this.activePointers.size === 1) {
-        // Intersect at the lifted karateka height so it stays glued 1:1 right under the user's finger!
         const hit = this.raycastPlane(event.clientX, event.clientY, this.grabPlane);
         if (hit) {
-          this.crowd.dragGrabbedKarateka(hit.x, hit.z);
+          const surfaceY = this.crowd.dragGrabbedKarateka(hit.x, hit.z);
+          // Dynamically keep grabPlane synced if lifted over a tall rooftop or tower!
+          this.grabPlane.constant = -(this.crowd.grabTargetY + 0.23);
           this.diorama.setMagnetIndicator(
             true,
             this.crowd.grabTargetX,
             this.crowd.grabTargetZ,
             this.grabbedColor,
+            surfaceY,
           );
         }
         return;
@@ -200,7 +200,7 @@ export class Experience {
       const hit = this.raycastPlane(event.clientX, event.clientY, this.groundPlane);
       if (hit) {
         this.crowd.setMagnet(true, hit.x, hit.z);
-        this.diorama.setMagnetIndicator(true, hit.x, hit.z, 0xebb962);
+        this.diorama.setMagnetIndicator(true, hit.x, hit.z, 0xebb962, 0);
       }
     };
 
@@ -218,6 +218,7 @@ export class Experience {
             dropped.z,
             0.95,
             dropped.isAo ? 0x2463d8 : 0xd93838,
+            dropped.y,
           );
         }
         return;

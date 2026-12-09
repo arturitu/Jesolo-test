@@ -285,6 +285,14 @@ export class FerrisWheel {
     this.group.add(this.hitMesh);
   }
 
+  getCabinPerchWorldPosition(cabinIndex, outVec) {
+    const cabin = this.cabins[cabinIndex % this.cabins.length];
+    // Top of the hanging red gondola pod (pod is at y = -0.23, top cap ~ +0.02 in cabin local space)
+    outVec.set(0, -0.01, 0);
+    cabin.localToWorld(outVec);
+    return outVec;
+  }
+
   triggerSpinBoost() {
     this.boostSpinSpeed = Math.min(this.boostSpinSpeed + 1.35, 2.4);
     this.pulseBoost = 1.0;
@@ -307,6 +315,8 @@ export class FerrisWheel {
     for (let i = 0; i < this.cabins.length; i++) {
       this.cabins[i].rotation.z = -this.wheelAngle;
     }
+
+    this.group.updateMatrixWorld(true);
 
     this.lightWavePhase += delta * (2.6 + this.pulseBoost * 8.0);
     const glowStrength = Math.max(0.22, this.nightFactor * 0.95 + this.pulseBoost * 0.6);

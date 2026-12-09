@@ -368,7 +368,7 @@ export class JesoloDiorama {
     this.group.add(this.magnetRing);
   }
 
-  spawnRipple(x, z, maxScale = 2.0, colorHex = 0xe8b55d) {
+  spawnRipple(x, z, maxScale = 2.0, colorHex = 0xe8b55d, y = 0) {
     const r = this.ripples[this.rippleCursor];
     this.rippleCursor = (this.rippleCursor + 1) % this.ripples.length;
 
@@ -376,15 +376,15 @@ export class JesoloDiorama {
     r.duration = 0.85;
     r.maxScale = maxScale;
     r.mat.color.setHex(colorHex);
-    r.mesh.position.set(x, 0.05, z);
+    r.mesh.position.set(x, y + 0.05, z);
     r.mesh.scale.setScalar(0.15);
     r.mesh.visible = true;
   }
 
-  setMagnetIndicator(visible, x = 0, z = 0, colorHex = 0xebb962) {
+  setMagnetIndicator(visible, x = 0, z = 0, colorHex = 0xebb962, y = 0) {
     this.magnetRing.visible = visible;
     if (visible) {
-      this.magnetRing.position.set(x, 0.05, z);
+      this.magnetRing.position.set(x, y + 0.05, z);
       this.magnetRingMat.color.setHex(colorHex);
     }
   }

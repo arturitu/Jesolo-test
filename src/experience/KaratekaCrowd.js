@@ -1,22 +1,123 @@
 import * as THREE from 'three';
 import { createKaratekaGeometry } from './KaratekaGeometry.js';
 
-// Spacious faithful Piazza Brescia walkable boundaries & real landmark obstacles
+// Full Piazza Brescia maquette walkable footprint
 const BOUNDS = { minX: -8.55, maxX: 8.55, minZ: -6.15, maxZ: 6.15 };
-const PALAZZO_BOX = { minX: -2.65, maxX: 5.8, minZ: -5.35, maxZ: 1.72 };
-const WHEEL_CIRCLE = { x: -5.55, z: -1.65, r: 2.4 };
-const BACK_WOODS_BOX = { minX: 1.2, maxX: 8.8, minZ: -6.4, maxZ: -4.1 };
 
-// Open skirmish zones spread across the real Piazza Brescia plaza, lawns, & east flank
-const ARENA_CENTERS = [
-  { x: -3.2, z: 3.4 },  // Forecourt between Wheel & grand staircase
-  { x: 0.9, z: 4.35 },  // Iconic front green wedge lawn
-  { x: 5.2, z: 4.1 },   // Front-right piazza apron
-  { x: 7.25, z: 0.2 },  // East green lawn flank
-  { x: -6.4, z: 2.8 },  // Left promenade near Wheel of Venice
+// Palazzo del Turismo origin in world space (matches PalazzoTurismo.js)
+const PX = 1.55;
+const PZ = -2.35;
+
+// 4 high corner stair towers (local coords relative to Palazzo origin)
+const TOWERS = [
+  { x: PX - 2.85, z: PZ + 1.65, half: 0.49, y: 2.57 },
+  { x: PX + 0.45, z: PZ + 1.65, half: 0.49, y: 2.57 },
+  { x: PX - 2.55, z: PZ - 2.35, half: 0.49, y: 2.57 },
+  { x: PX + 2.55, z: PZ - 2.35, half: 0.49, y: 2.57 },
 ];
 
-export const GRAB_LIFT_Y = 0.72; // Feet elevation while carried (center sits at ~0.95)
+// Distributed combat territories spanning EVERY level: roofs, towers, terrace, stairs, lawns & plaza!
+const ZONES = [
+  // Rooftop & elevated territories on Palazzo del Turismo
+  { name: 'roof-center', minX: PX - 1.4, maxX: PX + 1.4, minZ: PZ - 1.9, maxZ: PZ + 0.75 },
+  { name: 'roof-left', minX: PX - 3.3, maxX: PX - 1.45, minZ: PZ - 2.5, maxZ: PZ + 1.0 },
+  { name: 'roof-right', minX: PX + 1.45, maxX: PX + 3.3, minZ: PZ - 2.5, maxZ: PZ + 1.0 },
+  { name: 'foyer-roof', minX: PX - 3.1, maxX: PX + 0.7, minZ: PZ + 1.4, maxZ: PZ + 2.85 },
+  { name: 'terrace', minX: PX + 0.95, maxX: PX + 3.35, minZ: PZ + 1.15, maxZ: PZ + 3.05 },
+  // Ground-level Piazza Brescia territories (wide, airy spread)
+  { name: 'wheel-plaza', minX: -7.8, maxX: -2.8, minZ: 0.5, maxZ: 5.5 },
+  { name: 'front-stairs-lawn', minX: -2.5, maxX: 3.4, minZ: 1.5, maxZ: 5.7 },
+  { name: 'front-right-apron', minX: 3.5, maxX: 8.1, minZ: 1.8, maxZ: 5.7 },
+  { name: 'east-lawn', minX: 5.9, maxX: 8.2, minZ: -3.5, maxZ: 1.6 },
+  { name: 'west-promenade', minX: -7.8, maxX: -3.2, minZ: -5.4, maxZ: -3.4 },
+];
+
+export const GRAB_LIFT_Y = 0.72;
+
+/**
+ * Analytical multi-level surface height of the Piazza Brescia maquette at world (x, z).
+ * Allows karatekas to walk, duel, and be dropped onto ANY surface:
+ * corner towers, barrel vaults, central roof, foyer roof, mosaic terrace, grand stairs,
+ * Wheel of Venice amber ramp, green lawns, and travertine plaza!
+ */
+export function getSurfaceHeight(x, z) {
+  // 1. High corner towers (y = 2.57)
+  for (let i = 0; i < TOWERS.length; i++) {
+    const t = TOWERS[i];
+    if (Math.abs(x - t.x) <= t.half && Math.abs(z - t.z) <= t.half) {
+      return t.y;
+    }
+  }
+
+  // Local coords inside Palazzo del Turismo
+  const lx = x - PX;
+  const lz = z - PZ;
+
+  // 2. Central flat arena roof (y = 2.05)
+  if (lx >= -1.55 && lx <= 1.55 && lz >= -2.05 && lz <= 0.85) {
+    return 2.05;
+  }
+
+  // 3. Left & right parallel silver barrel vaults (y = 1.92..2.28 curved)
+  if (Math.abs(lx) >= 1.2 && Math.abs(lx) <= 3.5 && lz >= -2.7 && lz <= 1.2) {
+    // 4 barrel bays centered at z = -2.2, -1.22, -0.24, 0.74 (radius 0.46, yScale 0.78)
+    const bays = [-2.2, -1.22, -0.24, 0.74];
+    let bestH = 1.95;
+    for (let b = 0; b < bays.length; b++) {
+      const dz = Math.abs(lz - bays[b]);
+      if (dz < 0.46) {
+        const arch = Math.sqrt(Math.max(0, 0.46 * 0.46 - dz * dz)) * 0.78;
+        bestH = Math.max(bestH, 1.92 + arch);
+      }
+    }
+    return bestH;
+  }
+
+  // 4. Rear central barrel vault
+  if (lx >= -1.55 && lx <= 1.55 && lz >= -2.8 && lz <= -1.9) {
+    const dz = Math.abs(lz + 2.35);
+    const arch = dz < 0.42 ? Math.sqrt(Math.max(0, 0.42 * 0.42 - dz * dz)) * 0.75 : 0;
+    return 1.96 + arch;
+  }
+
+  // 5. Remaining main Palazzo core roof
+  if (lx >= -3.4 && lx <= 3.4 && lz >= -2.85 && lz <= 1.75) {
+    return 1.95;
+  }
+
+  // 6. Front dark foyer roof (y = 1.30)
+  if (lx >= -3.28 && lx <= 0.88 && lz >= 1.3 && lz <= 3.0) {
+    return 1.3;
+  }
+
+  // 7. Signature front-right concentric-square mosaic terrace (y = 0.68)
+  if (lx >= 0.82 && lx <= 3.48 && lz >= 1.05 && lz <= 3.2) {
+    return 0.68;
+  }
+
+  // 8. Grand white travertine entrance staircase (smooth slope from y=0.56 down to y=0.0)
+  if (lx >= -2.62 && lx <= -0.88 && lz >= 3.0 && lz <= 4.5) {
+    const t = THREE.MathUtils.clamp((lz - 3.0) / 1.5, 0, 1);
+    return THREE.MathUtils.lerp(0.56, 0.0, t);
+  }
+
+  // 9. Wheel of Venice amber boarding deck & concrete pad
+  const wx = x - -5.55;
+  const wz = z - -1.65;
+  const cosW = Math.cos(-0.36);
+  const sinW = Math.sin(-0.36);
+  const wlx = wx * cosW - wz * sinW;
+  const wlz = wx * sinW + wz * cosW;
+  if (Math.abs(wlx) <= 1.48 && wlz >= 0.24 && wlz <= 1.6) {
+    return 0.32;
+  }
+  if (Math.abs(wlx) <= 1.7 && Math.abs(wlz) <= 1.28) {
+    return 0.22;
+  }
+
+  // 10. Ground plaza & green lawns
+  return 0.0;
+}
 
 const SHADER_HELPERS = /* glsl */ `
   vec2 rot2(vec2 v, float a) {
@@ -26,18 +127,6 @@ const SHADER_HELPERS = /* glsl */ `
   }
 `;
 
-/**
- * GPU vertex animation (explicit right-handed rot2 so +Z is strictly forward):
- *  - aAnim.x: phase
- *  - aAnim.y: walk amplitude [0..1.35]
- *  - aAnim.z: action state
- *      0 = walk / charge
- *      1 = Rei (forward bow leaning torso & head toward +Z)
- *      2 = Kumite rapid punches (alternating forward jabs along +Z)
- *      3 = Mae-geri front kick (forward kick along +Z + guard)
- *      4 = Grabbed midair wiggle (playful kicking & waving arms when lifted by finger)
- *  - aAnim.w: vertical elevation / hop height
- */
 const SHADER_VERTEX_DEFORM = /* glsl */ `
   vec4 anim = aAnim;
   float phase = anim.x;
@@ -112,8 +201,9 @@ const SHADER_VERTEX_DEFORM = /* glsl */ `
 `;
 
 export class KaratekaCrowd {
-  constructor(count = 240) {
+  constructor(count = 240, wheel = null) {
     this.count = count % 2 === 0 ? count : count - 1;
+    this.wheel = wheel;
     this.geometry = createKaratekaGeometry();
 
     this.teamArray = new Float32Array(this.count);
@@ -219,8 +309,9 @@ export class KaratekaCrowd {
     this.mesh.customDepthMaterial = this.depthMaterial;
     this.mesh.frustumCulled = false;
 
-    // Agent arrays
+    // Agent arrays (now full 3D: posX, posY, posZ!)
     this.posX = new Float32Array(this.count);
+    this.posY = new Float32Array(this.count);
     this.posZ = new Float32Array(this.count);
     this.velX = new Float32Array(this.count);
     this.velZ = new Float32Array(this.count);
@@ -228,7 +319,8 @@ export class KaratekaCrowd {
     this.phase = new Float32Array(this.count);
     this.baseSpeed = new Float32Array(this.count);
     this.scale = new Float32Array(this.count);
-    this.homeZone = new Uint8Array(this.count);
+    this.zoneIdx = new Int8Array(this.count);
+    this.wheelCabin = new Int8Array(this.count); // >= 0 means riding & sparring on that Ferris wheel gondola!
     this.fightStyle = new Uint8Array(this.count);
     this.hopY = new Float32Array(this.count);
     this.hopVel = new Float32Array(this.count);
@@ -238,8 +330,8 @@ export class KaratekaCrowd {
     this.actionState = new Float32Array(this.count);
     this.strikeCooldown = new Float32Array(this.count);
 
-    // Spatial hash grid sized cleanly for breathable combat spacing
-    this.cellSize = 0.95;
+    // Spatial hash grid sized cleanly for generous airy spacing
+    this.cellSize = 1.15;
     this.gridCols = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / this.cellSize) + 2;
     this.gridRows = Math.ceil((BOUNDS.maxZ - BOUNDS.minZ) / this.cellSize) + 2;
     this.gridHead = new Int32Array(this.gridCols * this.gridRows);
@@ -249,82 +341,99 @@ export class KaratekaCrowd {
     // Individual fingertip grab state
     this.grabbedIndex = -1;
     this.grabTargetX = 0;
+    this.grabTargetY = 0;
     this.grabTargetZ = 0;
 
-    // Optional whole-swarm magnet mode
+    // Whole-swarm magnet mode
     this.magnetActive = false;
     this.magnetPos = new THREE.Vector2(0, 3.6);
 
-    // Global Hajime tournament choreography: 'ROAM' | 'FORMING' | 'BOW' | 'CHARGE'
+    // Global Hajime tournament choreography
     this.mode = 'ROAM';
     this.modeTimer = 0;
 
     this._dummy = new THREE.Object3D();
     this._rayPoint = new THREE.Vector3();
     this._agentPos = new THREE.Vector3();
+    this._cabinPos = new THREE.Vector3();
 
     this.initAgents();
     this.syncMatrices();
   }
 
   initAgents() {
+    this.wheelCabin.fill(-1);
+    this.wheel?.group.updateMatrixWorld(true);
+
+    // 1. Place 26 karatekas (13 Aka Red + 13 Ao Blue) riding & playfully sparring on the 26 Ferris wheel gondolas!
+    const wheelRiders = this.wheel ? Math.min(26, this.wheel.cabinCount) : 0;
+
+    // 2. Place 8 karatekas (4 Aka + 4 Ao = four 1v1 king-of-the-hill duels!) on top of the 4 Palazzo corner towers!
+    const towerFighters = 8;
+
     for (let i = 0; i < this.count; i++) {
       const team = i % 2; // 0 = Aka Red, 1 = Ao Blue
       this.teamArray[i] = team;
       this.lookArray[i * 2] = team;
       this.lookArray[i * 2 + 1] = Math.random();
-
-      // Distribute generously across the whole open plaza, lawns & east flank
-      let x = 0;
-      let z = 3.6;
-      for (let attempt = 0; attempt < 35; attempt++) {
-        const minX = team === 0 ? BOUNDS.minX + 0.6 : -2.6;
-        const maxX = team === 0 ? 3.2 : BOUNDS.maxX - 0.6;
-        x = THREE.MathUtils.lerp(minX, maxX, Math.random());
-        z = THREE.MathUtils.lerp(-2.5, BOUNDS.maxZ - 0.55, Math.random());
-        if (!this.isInsideObstacle(x, z, 0.5)) break;
-      }
-
-      this.posX[i] = x;
-      this.posZ[i] = z;
-      this.heading[i] = team === 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      this.velX[i] = (team === 0 ? 1 : -1) * 0.45;
-      this.velZ[i] = (Math.random() - 0.5) * 0.45;
       this.phase[i] = Math.random() * Math.PI * 2;
-      this.baseSpeed[i] = 1.2 + Math.random() * 0.55;
-      this.scale[i] = 1.0 + Math.random() * 0.2;
-      this.homeZone[i] = Math.floor(Math.random() * ARENA_CENTERS.length);
-      this.fightStyle[i] = Math.random() < 0.38 ? 1 : 0;
+      this.baseSpeed[i] = 1.15 + Math.random() * 0.5;
+      this.scale[i] = 1.0 + Math.random() * 0.18;
+      this.fightStyle[i] = Math.random() < 0.42 ? 1 : 0;
       this.hopY[i] = 0;
       this.hopVel[i] = 0;
       this.actionState[i] = 0;
       this.strikeCooldown[i] = 0.5 + Math.random() * 1.5;
+
+      if (i < wheelRiders) {
+        // Perched on a moving red gondola of The Wheel of Venice!
+        this.wheelCabin[i] = i;
+        this.zoneIdx[i] = -1;
+        this.wheel.getCabinPerchWorldPosition(i, this._cabinPos);
+        this.posX[i] = this._cabinPos.x;
+        this.posY[i] = this._cabinPos.y;
+        this.posZ[i] = this._cabinPos.z;
+        this.heading[i] = team === 0 ? 0.4 : -2.6;
+        this.actionState[i] = 2.0;
+        continue;
+      }
+
+      if (i < wheelRiders + towerFighters) {
+        // 1v1 Red vs Blue king-of-the-hill duel on top of each of the 4 Palazzo corner towers!
+        const towerIdx = Math.floor((i - wheelRiders) / 2);
+        const tower = TOWERS[towerIdx];
+        const side = team === 0 ? -0.24 : 0.24;
+        this.posX[i] = tower.x + side;
+        this.posZ[i] = tower.z;
+        this.posY[i] = tower.y;
+        this.heading[i] = team === 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        this.zoneIdx[i] = -2 - towerIdx; // stays on this tower until grabbed!
+        continue;
+      }
+
+      // Distribute remaining karatekas evenly across roofs, terrace, stairs, lawns & plaza!
+      const remIdx = i - (wheelRiders + towerFighters);
+      const zoneIndex = remIdx % ZONES.length;
+      const z = ZONES[zoneIndex];
+      this.zoneIdx[i] = zoneIndex;
+
+      // Slight horizontal team bias inside each zone for instant clean matchups
+      const spanX = z.maxX - z.minX;
+      const xMin = team === 0 ? z.minX : z.minX + spanX * 0.25;
+      const xMax = team === 0 ? z.maxX - spanX * 0.25 : z.maxX;
+
+      const xPos = THREE.MathUtils.lerp(xMin, xMax, Math.random());
+      const zPos = THREE.MathUtils.lerp(z.minZ, z.maxZ, Math.random());
+
+      this.posX[i] = xPos;
+      this.posZ[i] = zPos;
+      this.posY[i] = getSurfaceHeight(xPos, zPos);
+      this.heading[i] = team === 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      this.velX[i] = (team === 0 ? 1 : -1) * 0.35;
+      this.velZ[i] = (Math.random() - 0.5) * 0.35;
     }
 
     this.geometry.attributes.aLook.needsUpdate = true;
-  }
-
-  isInsideObstacle(x, z, pad = 0) {
-    if (
-      x > PALAZZO_BOX.minX - pad &&
-      x < PALAZZO_BOX.maxX + pad &&
-      z > PALAZZO_BOX.minZ - pad &&
-      z < PALAZZO_BOX.maxZ + pad
-    ) {
-      return true;
-    }
-    if (
-      x > BACK_WOODS_BOX.minX - pad &&
-      x < BACK_WOODS_BOX.maxX + pad &&
-      z > BACK_WOODS_BOX.minZ - pad &&
-      z < BACK_WOODS_BOX.maxZ + pad
-    ) {
-      return true;
-    }
-    const dx = x - WHEEL_CIRCLE.x;
-    const dz = z - WHEEL_CIRCLE.z;
-    const r = WHEEL_CIRCLE.r + pad;
-    return dx * dx + dz * dz < r * r;
   }
 
   pickKarateka(ray, maxDistance = 0.72) {
@@ -333,7 +442,11 @@ export class KaratekaCrowd {
     let bestCamDist = Infinity;
 
     for (let i = 0; i < this.count; i++) {
-      this._agentPos.set(this.posX[i], 0.26 + this.hopY[i], this.posZ[i]);
+      this._agentPos.set(
+        this.posX[i],
+        this.posY[i] + 0.26 + this.hopY[i],
+        this.posZ[i],
+      );
       ray.closestPointToPoint(this._agentPos, this._rayPoint);
       const distToRay = this._rayPoint.distanceTo(this._agentPos);
       if (distToRay < bestRayDist) {
@@ -349,20 +462,31 @@ export class KaratekaCrowd {
     return bestIdx;
   }
 
-  grabKarateka(index, worldX, worldZ) {
+  grabKarateka(index) {
     this.grabbedIndex = index;
-    this.dragGrabbedKarateka(worldX, worldZ);
-    // Snap smoothly right onto fingertip immediately so grab feels locked-in!
-    this.posX[index] = this.grabTargetX;
-    this.posZ[index] = this.grabTargetZ;
+    // Pluck cleanly off Ferris wheel or tower if grabbed from there!
+    this.wheelCabin[index] = -1;
+    const baseY = this.posY[index];
+    this.grabTargetX = this.posX[index];
+    this.grabTargetZ = this.posZ[index];
+    this.grabTargetY = baseY + GRAB_LIFT_Y;
+    this.posY[index] = baseY;
     this.hopY[index] = GRAB_LIFT_Y;
-    return this.teamArray[index] > 0.5;
+    return {
+      isAo: this.teamArray[index] > 0.5,
+      liftPlaneY: this.grabTargetY + 0.23,
+      surfaceY: getSurfaceHeight(this.posX[index], this.posZ[index]),
+    };
   }
 
   dragGrabbedKarateka(worldX, worldZ) {
-    if (this.grabbedIndex < 0) return;
+    if (this.grabbedIndex < 0) return 0;
     this.grabTargetX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.35, BOUNDS.maxX - 0.35);
     this.grabTargetZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.35, BOUNDS.maxZ - 0.35);
+    const surfaceUnder = getSurfaceHeight(this.grabTargetX, this.grabTargetZ);
+    // Automatically lift higher if dragging over a tall rooftop or tower!
+    this.grabTargetY = Math.max(this.grabTargetY, surfaceUnder + GRAB_LIFT_Y);
+    return surfaceUnder;
   }
 
   releaseGrabbedKarateka() {
@@ -370,33 +494,78 @@ export class KaratekaCrowd {
     const idx = this.grabbedIndex;
     this.grabbedIndex = -1;
 
-    // If dropped over a building/wheel, nudge safely to the nearest walkable edge
-    let x = this.posX[idx];
-    let z = this.posZ[idx];
-    if (this.isInsideObstacle(x, z, 0.25)) {
-      z = Math.max(z, PALAZZO_BOX.maxZ + 0.35);
-      this.posZ[idx] = THREE.MathUtils.clamp(z, BOUNDS.minZ + 0.4, BOUNDS.maxZ - 0.4);
-    }
+    const x = this.posX[idx];
+    const z = this.posZ[idx];
 
-    // Update their home skirmish zone to wherever the user dropped them!
-    let closestZone = 0;
-    let closestDist = Infinity;
-    for (let zIdx = 0; zIdx < ARENA_CENTERS.length; zIdx++) {
-      const d = Math.hypot(
-        this.posX[idx] - ARENA_CENTERS[zIdx].x,
-        this.posZ[idx] - ARENA_CENTERS[zIdx].z,
-      );
-      if (d < closestDist) {
-        closestDist = d;
-        closestZone = zIdx;
+    // Check if dropped right next to a passing Ferris wheel gondola -> hop aboard!
+    if (this.wheel) {
+      const worldY = this.posY[idx] + this.hopY[idx];
+      let bestCabin = -1;
+      let bestDist = 1.25;
+      for (let c = 0; c < this.wheel.cabinCount; c++) {
+        this.wheel.getCabinPerchWorldPosition(c, this._cabinPos);
+        const d = Math.hypot(
+          x - this._cabinPos.x,
+          worldY - this._cabinPos.y,
+          z - this._cabinPos.z,
+        );
+        if (d < bestDist) {
+          bestDist = d;
+          bestCabin = c;
+        }
+      }
+      if (bestCabin !== -1) {
+        this.wheelCabin[idx] = bestCabin;
+        this.zoneIdx[idx] = -1;
+        this.hopY[idx] = 0;
+        this.hopVel[idx] = 0;
+        return {
+          x: this._cabinPos.x,
+          y: this._cabinPos.y,
+          z: this._cabinPos.z,
+          isAo: this.teamArray[idx] > 0.5,
+        };
       }
     }
-    this.homeZone[idx] = closestZone;
-    this.hopVel[idx] = 0.6;
+
+    // Otherwise drop smoothly onto whatever surface is directly underneath (rooftop, tower, terrace, stairs, or plaza!)
+    const landingY = getSurfaceHeight(x, z);
+    const currentWorldY = this.posY[idx] + this.hopY[idx];
+    this.posY[idx] = landingY;
+    this.hopY[idx] = Math.max(0, currentWorldY - landingY);
+    this.hopVel[idx] = 0.4;
+
+    // Assign them to the nearest zone or tower where they landed so they keep fighting there!
+    let assignedTower = false;
+    for (let t = 0; t < TOWERS.length; t++) {
+      const tw = TOWERS[t];
+      if (Math.abs(x - tw.x) <= tw.half && Math.abs(z - tw.z) <= tw.half) {
+        this.zoneIdx[idx] = -2 - t;
+        assignedTower = true;
+        break;
+      }
+    }
+    if (!assignedTower) {
+      let bestZone = 6;
+      let bestDist = Infinity;
+      for (let zi = 0; zi < ZONES.length; zi++) {
+        const zn = ZONES[zi];
+        const cx = (zn.minX + zn.maxX) * 0.5;
+        const cz = (zn.minZ + zn.maxZ) * 0.5;
+        const zy = getSurfaceHeight(cx, cz);
+        const d = Math.hypot(x - cx, z - cz) + Math.abs(landingY - zy) * 4.0;
+        if (d < bestDist) {
+          bestDist = d;
+          bestZone = zi;
+        }
+      }
+      this.zoneIdx[idx] = bestZone;
+    }
 
     return {
-      x: this.posX[idx],
-      z: this.posZ[idx],
+      x,
+      y: landingY,
+      z,
       isAo: this.teamArray[idx] > 0.5,
     };
   }
@@ -413,10 +582,10 @@ export class KaratekaCrowd {
   }
 
   /**
-   * ¡Hajime! Spacious Red vs Blue Tournament Formation across Piazza Brescia:
-   * 1. FORMING: Red Team lines up cleanly on the left, Blue Team on the right (generous spacing!).
-   * 2. BOW: Synchronized crisp FORWARD Rei bow toward opposing team.
-   * 3. CHARGE: Both armies sprint into the middle for a lively, airy Red vs Blue clash!
+   * ¡Hajime! Multi-Level Tournament Formation:
+   * - Ferris wheel riders bow & cheer right on the turning wheel!
+   * - Rooftop & plaza fighters line up into crisp Red (left) vs Blue (right) ranks
+   *   with generous breathing room, perform a synchronized FORWARD Rei bow, and charge!
    */
   triggerHajime(onChargeStart) {
     this.onChargeStart = onChargeStart;
@@ -425,23 +594,38 @@ export class KaratekaCrowd {
     this.modeTimer = 0;
     this._chargeBurstFired = false;
 
-    const rows = 8;
-    const spacingX = 0.58;
-    const spacingZ = 0.56;
-    const centerX = 0.3;
-    const centerZ = 3.95;
+    const rows = 7;
+    const spacingX = 0.72;
+    const spacingZ = 0.68;
+    const centerX = 0.25;
+    const centerZ = 3.9;
 
     let akaIdx = 0;
     let aoIdx = 0;
 
     for (let i = 0; i < this.count; i++) {
+      if (this.wheelCabin[i] >= 0) continue; // Wheel riders perform Hajime right on the Ferris wheel!
+
       const isAo = this.teamArray[i] > 0.5;
+
+      // Keep rooftop/tower fighters fighting on their rooftops during Hajime too!
+      if (this.posY[i] >= 1.1) {
+        const roofCenterX = PX;
+        this.formTargetX[i] = isAo
+          ? Math.max(this.posX[i], roofCenterX + 0.45)
+          : Math.min(this.posX[i], roofCenterX - 0.45);
+        this.formTargetZ[i] = this.posZ[i];
+        this.formHeading[i] = isAo ? -Math.PI * 0.5 : Math.PI * 0.5;
+        if (i !== this.grabbedIndex) this.hopVel[i] = 1.4;
+        continue;
+      }
+
       const idx = isAo ? aoIdx++ : akaIdx++;
       const col = Math.floor(idx / rows);
       const row = idx % rows;
 
       const zOffset = (row - (rows - 1) * 0.5) * spacingZ;
-      const xRank = 0.85 + col * spacingX;
+      const xRank = 0.95 + col * spacingX;
 
       this.formTargetX[i] = THREE.MathUtils.clamp(
         isAo ? centerX + xRank : centerX - xRank,
@@ -450,7 +634,7 @@ export class KaratekaCrowd {
       );
       this.formTargetZ[i] = THREE.MathUtils.clamp(
         centerZ + zOffset,
-        2.0,
+        1.8,
         BOUNDS.maxZ - 0.45,
       );
       this.formHeading[i] = isAo ? -Math.PI * 0.5 : Math.PI * 0.5;
@@ -465,6 +649,7 @@ export class KaratekaCrowd {
     this.gridHead.fill(-1);
     const invCell = 1 / this.cellSize;
     for (let i = 0; i < this.count; i++) {
+      if (this.wheelCabin[i] >= 0) continue;
       const cx = Math.max(
         0,
         Math.min(this.gridCols - 1, Math.floor((this.posX[i] - BOUNDS.minX) * invCell)),
@@ -494,9 +679,11 @@ export class KaratekaCrowd {
             if (i === this.grabbedIndex) continue;
             const isAo = this.teamArray[i] > 0.5;
             this.hopVel[i] = 2.4 + Math.random() * 0.8;
-            this.velX[i] = (isAo ? -1 : 1) * 3.8;
+            if (this.wheelCabin[i] < 0) {
+              this.velX[i] = (isAo ? -1 : 1) * 3.6;
+            }
           }
-          this.onChargeStart?.(0.3, 3.95);
+          this.onChargeStart?.(0.25, 3.9);
         }
       } else if (this.mode === 'CHARGE' && this.modeTimer >= 0.85) {
         this.mode = 'ROAM';
@@ -506,29 +693,27 @@ export class KaratekaCrowd {
 
     this.rebuildSpatialGrid();
 
-    // Generous breathable combat & personal spacing (prevents clumping!)
+    // Generous, crisp airy spacing so every mini-duel has clear open space around it!
     const invCell = 1 / this.cellSize;
-    const minSep = 0.54;
+    const minSep = 0.74;
     const minSepSq = minSep * minSep;
-    const engageDist = 0.96;
-    const idealCombatGap = 0.68;
-    const seekDistSq = 3.2 * 3.2;
+    const engageDist = 1.12;
+    const idealCombatGap = 0.8;
+    const seekDistSq = 3.4 * 3.4;
 
     for (let i = 0; i < this.count; i++) {
-      // --- GRABBED KARATEKA: GLUED 1:1 RIGHT UNDER USER'S FINGERTIP ---
+      // --- 1. GRABBED KARATEKA (1:1 GLUED TO USER'S FINGERTIP) ---
       if (i === this.grabbedIndex) {
-        const followT = 1 - Math.exp(-36 * delta);
+        const followT = 1 - Math.exp(-38 * delta);
         const prevX = this.posX[i];
         const prevZ = this.posZ[i];
         this.posX[i] = THREE.MathUtils.lerp(this.posX[i], this.grabTargetX, followT);
         this.posZ[i] = THREE.MathUtils.lerp(this.posZ[i], this.grabTargetZ, followT);
         this.velX[i] = (this.posX[i] - prevX) / Math.max(delta, 0.001);
         this.velZ[i] = (this.posZ[i] - prevZ) / Math.max(delta, 0.001);
-        this.hopY[i] = THREE.MathUtils.lerp(
-          this.hopY[i],
-          GRAB_LIFT_Y,
-          1 - Math.exp(-26 * delta),
-        );
+
+        const targetHop = Math.max(0.2, this.grabTargetY - this.posY[i]);
+        this.hopY[i] = THREE.MathUtils.lerp(this.hopY[i], targetHop, followT);
         this.hopVel[i] = 0;
         this.actionState[i] = THREE.MathUtils.lerp(
           this.actionState[i],
@@ -551,8 +736,44 @@ export class KaratekaCrowd {
         continue;
       }
 
+      // --- 2. WHEEL OF VENICE RIDERS (SPARRING ON THE MOVING RED GONDOLAS!) ---
+      if (this.wheelCabin[i] >= 0 && this.wheel) {
+        this.wheel.getCabinPerchWorldPosition(this.wheelCabin[i], this._cabinPos);
+        this.posX[i] = this._cabinPos.x;
+        this.posY[i] = this._cabinPos.y;
+        this.posZ[i] = this._cabinPos.z;
+        this.phase[i] += delta * 6.0;
+
+        const targetAct =
+          this.mode === 'BOW'
+            ? 1.0
+            : this.fightStyle[i] === 1
+              ? 3.0
+              : 2.0;
+        this.actionState[i] = THREE.MathUtils.lerp(
+          this.actionState[i],
+          targetAct,
+          1 - Math.exp(-10 * delta),
+        );
+
+        if (this.hopY[i] > 0 || this.hopVel[i] > 0) {
+          this.hopVel[i] -= 16.5 * delta;
+          this.hopY[i] = Math.max(0, this.hopY[i] + this.hopVel[i] * delta);
+          if (this.hopY[i] === 0) this.hopVel[i] = 0;
+        }
+
+        const base4 = i * 4;
+        this.animArray[base4] = this.phase[i];
+        this.animArray[base4 + 1] = 0;
+        this.animArray[base4 + 2] = this.actionState[i];
+        this.animArray[base4 + 3] = this.hopY[i];
+        continue;
+      }
+
+      // --- 3. MULTI-LEVEL SURFACE FIGHTERS (ROOFTOPS, TOWERS, TERRACE, STAIRS & PLAZA!) ---
       const myTeam = this.teamArray[i];
       let x = this.posX[i];
+      let y = this.posY[i];
       let z = this.posZ[i];
       let vx = this.velX[i];
       let vz = this.velZ[i];
@@ -575,7 +796,7 @@ export class KaratekaCrowd {
       let nearestEnemy = -1;
       let bestEnemyScore = seekDistSq;
       let nearbyCount = 0;
-      const sepStrength = this.mode === 'FORMING' ? 2.8 : 9.6;
+      const sepStrength = this.mode === 'FORMING' ? 3.5 : 11.8;
 
       if (this.mode !== 'BOW') {
         for (let oz = -2; oz <= 2; oz++) {
@@ -587,7 +808,11 @@ export class KaratekaCrowd {
             let j = this.gridHead[nz * this.gridCols + nx];
             let checks = 0;
             while (j !== -1 && checks < 8) {
-              if (j !== i && j !== this.grabbedIndex) {
+              if (
+                j !== i &&
+                j !== this.grabbedIndex &&
+                Math.abs(y - this.posY[j]) < 0.72 // Only interact with fighters on the same level!
+              ) {
                 const dx = x - this.posX[j];
                 const dz = z - this.posZ[j];
                 const d2 = dx * dx + dz * dz;
@@ -599,8 +824,8 @@ export class KaratekaCrowd {
                   nearbyCount += 1;
                 }
                 if (this.teamArray[j] !== myTeam && d2 < seekDistSq) {
-                  // Mild penalty against already-crowded targets so skirmishes spread naturally!
-                  const crowdPenalty = this.localCrowdCount[j] * 0.45;
+                  // Strong anti-dogpile penalty keeps duels 1v1 and 2v2 instead of clumps!
+                  const crowdPenalty = this.localCrowdCount[j] * 1.15;
                   const score = d2 + crowdPenalty;
                   if (score < bestEnemyScore) {
                     bestEnemyScore = score;
@@ -649,15 +874,14 @@ export class KaratekaCrowd {
         targetAction = 1.0;
       } else if (this.mode === 'CHARGE') {
         const isAo = myTeam > 0.5;
-        maxSpeed = 4.5;
-        steerX += (isAo ? -1 : 1) * 10.5;
-        steerZ += (3.95 - z) * 0.45;
-      } else if (this.magnetActive) {
+        maxSpeed = 4.2;
+        steerX += (isAo ? -1 : 1) * 9.5;
+      } else if (this.magnetActive && y < 0.7) {
         const dx = this.magnetPos.x - x;
         const dz = this.magnetPos.y - z;
         const dist = Math.hypot(dx, dz) || 0.001;
         maxSpeed = this.baseSpeed[i] * 2.0;
-        if (dist > 0.65) {
+        if (dist > 0.75) {
           steerX += (dx / dist) * 6.5;
           steerZ += (dz / dist) * 6.5;
         } else {
@@ -665,7 +889,7 @@ export class KaratekaCrowd {
           steerZ += (dx / dist) * 3.0;
         }
       } else {
-        // --- AIRY, READABLE RED vs BLUE KUMITE SKIRMISHES ---
+        // --- AIRY, WIDELY DISTRIBUTED RED vs BLUE KUMITE ---
         if (nearestEnemy !== -1) {
           const edx = this.posX[nearestEnemy] - x;
           const edz = this.posZ[nearestEnemy] - z;
@@ -680,47 +904,50 @@ export class KaratekaCrowd {
               1 - Math.exp(-14 * delta),
             );
 
-            // Keep clean readable combat distance (~0.68) so punches & kicks never clip!
+            // Hold wide, clean karate distance (~0.80) so punches & kicks breathe!
             const gapDiff = edist - idealCombatGap;
-            steerX += (edx / edist) * gapDiff * 7.2;
-            steerZ += (edz / edist) * gapDiff * 7.2;
+            steerX += (edx / edist) * gapDiff * 7.8;
+            steerZ += (edz / edist) * gapDiff * 7.8;
 
-            // Lively circling footwork around opponent
+            // Circling footwork
             const circleDir = (i % 2 === 0 ? 1 : -1) * Math.sin(this.phase[i] * 0.25);
-            steerX += (-edz / edist) * circleDir * 1.1;
-            steerZ += (edx / edist) * circleDir * 1.1;
+            steerX += (-edz / edist) * circleDir * 1.15;
+            steerZ += (edx / edist) * circleDir * 1.15;
 
-            vx *= 0.85;
-            vz *= 0.85;
+            vx *= 0.84;
+            vz *= 0.84;
 
             const kickBurst = Math.sin(this.phase[i] * 0.4 + i) > 0.45;
             targetAction = this.fightStyle[i] === 1 || kickBurst ? 3.0 : 2.0;
 
-            // Playful knockback & combat hop keeps skirmishes breathing and moving
             this.strikeCooldown[i] -= delta;
             if (this.strikeCooldown[i] <= 0) {
-              this.strikeCooldown[i] = 0.85 + Math.random() * 1.7;
+              this.strikeCooldown[i] = 0.9 + Math.random() * 1.8;
               if (this.hopY[i] === 0) {
                 this.hopVel[i] = 1.45 + Math.random() * 0.7;
               }
-              this.velX[nearestEnemy] += (edx / edist) * 1.45;
-              this.velZ[nearestEnemy] += (edz / edist) * 1.45;
+              this.velX[nearestEnemy] += (edx / edist) * 1.4;
+              this.velZ[nearestEnemy] += (edz / edist) * 1.4;
             }
           } else {
-            maxSpeed = this.baseSpeed[i] * 1.3;
-            steerX += (edx / edist) * 4.2;
-            steerZ += (edz / edist) * 4.2;
+            maxSpeed = this.baseSpeed[i] * 1.25;
+            steerX += (edx / edist) * 3.8;
+            steerZ += (edz / edist) * 3.8;
           }
-        } else {
-          const zone = ARENA_CENTERS[this.homeZone[i]];
-          const zdx = zone.x - x;
-          const zdz = zone.z - z;
-          const zdist = Math.hypot(zdx, zdz) || 0.001;
-          if (zdist < 1.3) {
-            this.homeZone[i] = Math.floor(Math.random() * ARENA_CENTERS.length);
-          }
-          steerX += (zdx / zdist) * 2.4;
-          steerZ += (zdz / zdist) * 2.4;
+        }
+
+        // Gentle home-territory pull keeps rooftops, towers, terrace & all plaza corners populated!
+        if (this.zoneIdx[i] <= -2) {
+          const tower = TOWERS[-2 - this.zoneIdx[i]];
+          steerX += (tower.x - x) * 3.5;
+          steerZ += (tower.z - z) * 3.5;
+        } else if (this.zoneIdx[i] >= 0) {
+          const zn = ZONES[this.zoneIdx[i]];
+          const margin = 0.22;
+          if (x < zn.minX + margin) steerX += (zn.minX + margin - x) * 5.5;
+          if (x > zn.maxX - margin) steerX += (zn.maxX - margin - x) * 5.5;
+          if (z < zn.minZ + margin) steerZ += (zn.minZ + margin - z) * 5.5;
+          if (z > zn.maxZ - margin) steerZ += (zn.maxZ - margin - z) * 5.5;
         }
       }
 
@@ -734,74 +961,21 @@ export class KaratekaCrowd {
           vz = (vz / speed) * maxSpeed;
         }
 
-        x += vx * delta;
-        z += vz * delta;
+        const nextX = THREE.MathUtils.clamp(x + vx * delta, BOUNDS.minX, BOUNDS.maxX);
+        const nextZ = THREE.MathUtils.clamp(z + vz * delta, BOUNDS.minZ, BOUNDS.maxZ);
 
-        // Plinth boundary bounce
-        if (x < BOUNDS.minX) {
-          x = BOUNDS.minX;
-          vx = Math.abs(vx) * 0.5;
-        } else if (x > BOUNDS.maxX) {
-          x = BOUNDS.maxX;
-          vx = -Math.abs(vx) * 0.5;
-        }
-        if (z < BOUNDS.minZ) {
-          z = BOUNDS.minZ;
-          vz = Math.abs(vz) * 0.5;
-        } else if (z > BOUNDS.maxZ) {
-          z = BOUNDS.maxZ;
-          vz = -Math.abs(vz) * 0.5;
-        }
-
-        // Push out of Palazzo del Turismo footprint
-        if (
-          x > PALAZZO_BOX.minX &&
-          x < PALAZZO_BOX.maxX &&
-          z > PALAZZO_BOX.minZ &&
-          z < PALAZZO_BOX.maxZ
-        ) {
-          const dLeft = Math.abs(x - PALAZZO_BOX.minX);
-          const dRight = Math.abs(PALAZZO_BOX.maxX - x);
-          const dBack = Math.abs(z - PALAZZO_BOX.minZ);
-          const dFront = Math.abs(PALAZZO_BOX.maxZ - z);
-          const minD = Math.min(dLeft, dRight, dBack, dFront);
-          if (minD === dFront) {
-            z = PALAZZO_BOX.maxZ;
-            vz = Math.abs(vz) * 0.4;
-          } else if (minD === dRight) {
-            x = PALAZZO_BOX.maxX;
-            vx = Math.abs(vx) * 0.4;
-          } else if (minD === dLeft) {
-            x = PALAZZO_BOX.minX;
-            vx = -Math.abs(vx) * 0.4;
-          } else {
-            z = PALAZZO_BOX.minZ;
-            vz = -Math.abs(vz) * 0.4;
-          }
-        }
-
-        // Push out of back pinewood grove
-        if (
-          x > BACK_WOODS_BOX.minX &&
-          x < BACK_WOODS_BOX.maxX &&
-          z > BACK_WOODS_BOX.minZ &&
-          z < BACK_WOODS_BOX.maxZ
-        ) {
-          z = BACK_WOODS_BOX.maxZ;
-          vz = Math.abs(vz) * 0.4;
-        }
-
-        // Push out of Wheel of Venice base platform
-        const wdx = x - WHEEL_CIRCLE.x;
-        const wdz = z - WHEEL_CIRCLE.z;
-        const wDist = Math.hypot(wdx, wdz) || 0.001;
-        if (wDist < WHEEL_CIRCLE.r) {
-          const nx = wdx / wDist;
-          const nz = wdz / wDist;
-          x = WHEEL_CIRCLE.x + nx * WHEEL_CIRCLE.r;
-          z = WHEEL_CIRCLE.z + nz * WHEEL_CIRCLE.r;
-          vx += nx * 0.8;
-          vz += nz * 0.8;
+        // Step-height check: karatekas smoothly walk stairs/vaults, but don't teleport up sheer walls
+        // or walk off tall rooftop/tower ledges unless grabbed by the user!
+        const nextY = getSurfaceHeight(nextX, nextZ);
+        const dy = nextY - y;
+        if (Math.abs(dy) <= 0.42 || this.hopY[i] > 0.15) {
+          x = nextX;
+          z = nextZ;
+          y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
+        } else {
+          // Bounce gently off ledge or wall edge!
+          vx *= -0.55;
+          vz *= -0.55;
         }
 
         if (!lockHeading) {
@@ -817,7 +991,7 @@ export class KaratekaCrowd {
         }
       }
 
-      // Gravity & playful toy bounce on drop
+      // Gravity & bouncy landing
       if (this.hopY[i] > 0 || this.hopVel[i] > 0) {
         this.hopVel[i] -= 16.5 * delta;
         this.hopY[i] += this.hopVel[i] * delta;
@@ -841,6 +1015,7 @@ export class KaratekaCrowd {
       this.phase[i] += delta * (5.2 + finalSpeed * 5.0);
 
       this.posX[i] = x;
+      this.posY[i] = y;
       this.posZ[i] = z;
       this.velX[i] = vx;
       this.velZ[i] = vz;
@@ -859,9 +1034,8 @@ export class KaratekaCrowd {
   syncMatrices() {
     const d = this._dummy;
     for (let i = 0; i < this.count; i++) {
-      d.position.set(this.posX[i], 0, this.posZ[i]);
+      d.position.set(this.posX[i], this.posY[i], this.posZ[i]);
       d.rotation.set(0, this.heading[i], 0);
-      // Slight tactile pop scale when lifted under the user's finger
       const s = i === this.grabbedIndex ? this.scale[i] * 1.18 : this.scale[i];
       d.scale.setScalar(s);
       d.updateMatrix();
