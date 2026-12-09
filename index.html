@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="es" data-theme="sunset">
+<html lang="es" data-theme="day">
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#1e1c26" />
+    <meta name="theme-color" content="#7aa6d4" />
     <meta
       name="description"
-      content="Diorama 3D interactivo de Piazza Brescia (Lido di Jesolo): Wheel of Venice, Palazzo del Turismo y 400 mini karatekas Aka vs Ao animados en GPU con Vanilla Three.js."
+      content="Diorama 3D interactivo de Piazza Brescia (Lido di Jesolo): Wheel of Venice, Palazzo del Turismo y 240 mini karatekas Aka vs Ao en Vanilla Three.js."
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -18,13 +18,13 @@
       href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
-    <title>Jesolo · Piazza Brescia — 400 Instanced Karatekas</title>
+    <title>Jesolo · Piazza Brescia — Mini Karatekas</title>
   </head>
   <body>
     <main class="viewport">
       <canvas
         id="webgl-canvas"
-        aria-label="Diorama 3D interactivo de Piazza Brescia en Lido di Jesolo con 400 mini karatekas"
+        aria-label="Diorama 3D interactivo de Piazza Brescia en Lido di Jesolo"
       ></canvas>
 
       <header class="hud-top">
@@ -39,7 +39,7 @@
             id="btn-clean"
             type="button"
             class="icon-pill"
-            aria-label="Ocultar controles para grabar vídeo"
+            aria-label="Ocultar interfaz para grabar vídeo"
             aria-pressed="false"
             title="Modo grabación limpia"
           >
@@ -49,35 +49,8 @@
       </header>
 
       <p id="gesture-hint" class="gesture-hint">
-        Agarra cualquier karateka para moverlo · Toca la noria
+        Agarra y suelta cualquier karateka · Arrastra para moverte por la plaza
       </p>
-
-      <nav class="hud-controls" aria-label="Controles del diorama">
-        <button id="btn-light" type="button" class="control-btn">
-          <span class="btn-label">Luz</span>
-          <span id="light-name" class="btn-value">Tarde</span>
-        </button>
-
-        <button
-          id="btn-magnet"
-          type="button"
-          class="control-btn"
-          aria-pressed="false"
-        >
-          <span class="btn-label">Dedo</span>
-          <span id="magnet-name" class="btn-value">Agarrar</span>
-        </button>
-
-        <button id="btn-hajime" type="button" class="control-btn btn-accent">
-          <span class="btn-label">Tatami</span>
-          <span class="btn-value">¡Hajime!</span>
-        </button>
-
-        <button id="btn-view" type="button" class="control-btn">
-          <span class="btn-label">Vista</span>
-          <span id="view-name" class="btn-value">Plaza</span>
-        </button>
-      </nav>
     </main>
 
     <script type="module" src="/src/main.js"></script>

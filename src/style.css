@@ -1,46 +1,14 @@
 :root {
-  --surface: rgba(20, 21, 26, 0.62);
-  --surface-hover: rgba(34, 36, 44, 0.8);
-  --surface-active: rgba(230, 180, 92, 0.22);
-  --border: rgba(255, 250, 242, 0.14);
-  --border-active: rgba(235, 185, 98, 0.65);
-  --text-primary: #faf6ef;
-  --text-muted: rgba(245, 239, 230, 0.72);
-  --accent: #f0be69;
-  --sky-top: #26314a;
-  --sky-mid: #6e5a68;
-  --sky-bottom: #d89b72;
-  --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-}
-
-/* Venetian Golden Hour (default) */
-:root[data-theme='sunset'] {
-  --sky-top: #2a3754;
-  --sky-mid: #7d606c;
-  --sky-bottom: #df9f74;
-}
-
-/* Piazza Brescia Illuminated Night */
-:root[data-theme='night'] {
-  --sky-top: #0c1220;
-  --sky-mid: #162138;
-  --sky-bottom: #26314a;
-}
-
-/* Crisp Adriatic Morning */
-:root[data-theme='day'] {
   --surface: rgba(250, 247, 241, 0.74);
-  --surface-hover: rgba(255, 255, 255, 0.9);
-  --surface-active: rgba(212, 152, 62, 0.2);
+  --surface-hover: rgba(255, 255, 255, 0.92);
   --border: rgba(38, 34, 28, 0.12);
-  --border-active: rgba(196, 130, 38, 0.65);
   --text-primary: #1f1d1a;
   --text-muted: rgba(45, 41, 36, 0.68);
-  --accent: #b9751b;
   --sky-top: #7aa6d4;
   --sky-mid: #b6d1e8;
   --sky-bottom: #efe6d6;
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 *,
@@ -75,7 +43,6 @@ body {
     var(--sky-mid) 52%,
     var(--sky-bottom) 100%
   );
-  transition: background 0.65s ease;
 }
 
 #webgl-canvas {
@@ -88,10 +55,6 @@ body {
 
 #webgl-canvas:active {
   cursor: grabbing;
-}
-
-.viewport.is-magnet #webgl-canvas {
-  cursor: crosshair;
 }
 
 .hud-top {
@@ -152,9 +115,7 @@ body {
   font-variant-numeric: tabular-nums;
   transition:
     opacity 0.3s ease,
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
+    background-color 0.2s ease;
 }
 
 .icon-pill {
@@ -170,19 +131,25 @@ body {
 }
 
 .icon-pill.is-active {
-  opacity: 0.42;
+  opacity: 0.38;
 }
 
 .gesture-hint {
   position: fixed;
   left: 50%;
-  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 4.35rem);
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100vw - 2rem);
+  padding: 0.42rem 0.85rem;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   text-align: center;
   font-size: 0.73rem;
-  color: var(--text-muted);
+  color: var(--text-primary);
   letter-spacing: 0.01em;
   pointer-events: none;
   transition: opacity 0.45s ease;
@@ -193,91 +160,11 @@ body {
   opacity: 0;
 }
 
-.hud-controls {
-  position: fixed;
-  left: 50%;
-  bottom: max(1rem, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.4rem;
-  width: min(26rem, calc(100vw - 1.4rem));
-  padding: 0.38rem;
-  border-radius: 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
-  z-index: 10;
-  transition:
-    opacity 0.3s ease,
-    transform 0.3s ease;
-}
-
-.control-btn {
-  appearance: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.1rem;
-  min-height: 2.95rem;
-  padding: 0.38rem 0.3rem;
-  border: 1px solid transparent;
-  border-radius: 0.7rem;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    transform 0.14s ease;
-}
-
-.control-btn:hover {
-  background: var(--surface-hover);
-}
-
-.control-btn:active {
-  transform: scale(0.95);
-}
-
-.control-btn.is-active {
-  background: var(--surface-active);
-  border-color: var(--border-active);
-}
-
-.btn-label {
-  font-size: 0.6rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-muted);
-}
-
-.btn-value {
-  font-size: 0.79rem;
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
-.control-btn.is-active .btn-value,
-.control-btn.btn-accent .btn-value {
-  color: var(--accent);
-}
-
 /* Clean recording mode for 9:16 vertical X screen capture */
 .viewport.is-clean .brand,
 .viewport.is-clean .fps-badge,
 .viewport.is-clean .gesture-hint {
   opacity: 0;
-  pointer-events: none;
-}
-
-.viewport.is-clean .hud-controls {
-  opacity: 0;
-  transform: translate(-50%, 1.25rem);
   pointer-events: none;
 }
 
@@ -288,13 +175,5 @@ body {
 
   .brand h1 {
     font-size: 1.08rem;
-  }
-
-  .hud-controls {
-    bottom: 1.45rem;
-  }
-
-  .gesture-hint {
-    bottom: 5.75rem;
   }
 }
