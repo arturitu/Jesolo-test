@@ -21,7 +21,7 @@
         aria-label="Diorama 3D interactivo de Piazza Brescia en Lido di Jesolo"
       ></canvas>
 
-      <div class="top-hud">
+      <div id="top-hud" class="top-hud is-hidden">
         <div class="balance-bar" aria-label="Balance Rojos frente a Azules">
           <div id="balance-red" class="balance-red" style="width: 50%"></div>
           <div class="balance-divider"></div>
@@ -37,6 +37,10 @@
         >
           ↺
         </button>
+      </div>
+
+      <div id="hajime-banner" class="hajime-banner" aria-live="polite" hidden>
+        HAJIME!
       </div>
 
       <button

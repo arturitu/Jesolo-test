@@ -361,8 +361,8 @@ export class KaratekaCrowd {
     this.magnetActive = false;
     this.magnetPos = new THREE.Vector2(0, 3.6);
 
-    // Global Hajime tournament choreography
-    this.mode = 'ROAM';
+    // Global choreography state: starts in INTRO_PICK (1 Red vs 1 Blue standoff!)
+    this.mode = 'INTRO_PICK';
     this.modeTimer = 0;
 
     // Match state for Domino 2v1 gameplay
@@ -387,7 +387,7 @@ export class KaratekaCrowd {
     this.grabHoverCabin = -1;
     this.winner = null;
     this.celebrateTimer = 0;
-    this.mode = 'ROAM';
+    this.mode = 'INTRO_PICK';
     this.modeTimer = 0;
     this.lastReportedRed = -1;
     this.lastReportedBlue = -1;
@@ -402,25 +402,30 @@ export class KaratekaCrowd {
     this.convertCooldown.fill(0);
     this.heroTimer.fill(0);
 
+    // 0. Center-stage intro standoff: index 0 (Red) vs index 1 (Blue) at (0, 0, 3.2)!
+    const introFighters = 2;
+
     // 1. Place 8 karatekas (four clean 1v1 king-of-the-hill duels!) on top of the 4 Palazzo corner towers!
     const towerFighters = 8;
 
-    // 2. Pre-generate clean, well-spaced 1v1 duel centers across every zone (plaza, lawns, terrace & roofs)
-    const remainingPairs = Math.floor((this.count - towerFighters) / 2);
+    // 2. Pre-generate clean, well-spaced 1v1 duel centers across every zone (keeping the intro center clear!)
+    const remainingPairs = Math.floor((this.count - introFighters - towerFighters) / 2);
     const pairCenters = [];
     for (let p = 0; p < remainingPairs; p++) {
       const zoneIndex = p % ZONES.length;
       const zn = ZONES[zoneIndex];
       let cx = (zn.minX + zn.maxX) * 0.5;
       let cz = (zn.minZ + zn.maxZ) * 0.5;
-      for (let attempt = 0; attempt < 20; attempt++) {
+      for (let attempt = 0; attempt < 28; attempt++) {
         const tx = THREE.MathUtils.lerp(zn.minX + 0.45, zn.maxX - 0.45, Math.random());
         const tz = THREE.MathUtils.lerp(zn.minZ + 0.45, zn.maxZ - 0.45, Math.random());
-        let tooClose = false;
-        for (let k = 0; k < pairCenters.length; k++) {
-          if (Math.hypot(tx - pairCenters[k].x, tz - pairCenters[k].z) < 1.35) {
-            tooClose = true;
-            break;
+        let tooClose = Math.hypot(tx - 0, tz - 3.2) < 2.45;
+        if (!tooClose) {
+          for (let k = 0; k < pairCenters.length; k++) {
+            if (Math.hypot(tx - pairCenters[k].x, tz - pairCenters[k].z) < 1.35) {
+              tooClose = true;
+              break;
+            }
           }
         }
         cx = tx;
@@ -446,8 +451,21 @@ export class KaratekaCrowd {
       this.actionState[i] = 0;
       this.strikeCooldown[i] = 0.6 + Math.random() * 1.4;
 
-      if (i < towerFighters) {
-        const towerIdx = Math.floor(i / 2);
+      if (i < introFighters) {
+        // Star Red vs Blue standoff right in the center of Piazza Brescia!
+        this.posX[i] = team === 0 ? -0.56 : 0.56;
+        this.posZ[i] = 3.2;
+        this.posY[i] = getSurfaceHeight(this.posX[i], this.posZ[i]);
+        this.heading[i] = team === 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        this.scale[i] = 1.24;
+        this.zoneIdx[i] = 6;
+        this.velX[i] = 0;
+        this.velZ[i] = 0;
+        continue;
+      }
+
+      if (i < introFighters + towerFighters) {
+        const towerIdx = Math.floor((i - introFighters) / 2);
         const tower = TOWERS[towerIdx];
         const side = team === 0 ? -0.26 : 0.26;
         this.posX[i] = tower.x + side;
@@ -458,7 +476,7 @@ export class KaratekaCrowd {
         continue;
       }
 
-      const pairIdx = Math.floor((i - towerFighters) / 2);
+      const pairIdx = Math.floor((i - introFighters - towerFighters) / 2);
       const pair = pairCenters[pairIdx % pairCenters.length];
       this.zoneIdx[i] = pair.zoneIndex;
 
@@ -723,11 +741,68 @@ export class KaratekaCrowd {
     }
 
     return {
+      index: idx,
       x,
       y: landingY,
       z,
       isAo: this.teamArray[idx] > 0.5,
     };
+  }
+
+  /**
+   * During the initial 1v1 Red vs Blue close-up, determines which fighter (0 = Red, 1 = Blue)
+   * the user tapped (falling back cleanly to left/right half of the screen so taps never miss).
+   */
+  pickIntroChoice(ray, ndcX = 0) {
+    let bestIdx = -1;
+    let bestDist = 1.15;
+    for (let i = 0; i < 2; i++) {
+      this._agentPos.set(
+        this.posX[i],
+        this.posY[i] + 0.28 + this.hopY[i],
+        this.posZ[i],
+      );
+      ray.closestPointToPoint(this._agentPos, this._rayPoint);
+      const d = this._rayPoint.distanceTo(this._agentPos);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx !== -1) return bestIdx;
+    return ndcX < 0 ? 0 : 1;
+  }
+
+  /**
+   * Starts the match right after picking Red (0) or Blue (1) in the intro:
+   * triggers a joyful start hop on the chosen fighter and wakes all 100 karatekas into ROAM!
+   */
+  startFromIntro(chosenIndex) {
+    const idx = chosenIndex === 1 ? 1 : 0;
+    this.mode = 'ROAM';
+    this.modeTimer = 0;
+
+    // Chosen fighter leaps into action with a brief hero spark
+    this.hopVel[idx] = 2.8;
+    this.heroTimer[idx] = 2.6;
+    this.convertCooldown[idx] = 3.0;
+
+    const other = idx === 0 ? 1 : 0;
+    this.hopVel[other] = 1.6;
+
+    return {
+      index: idx,
+      isAo: this.teamArray[idx] > 0.5,
+      x: this.posX[idx],
+      y: this.posY[idx],
+      z: this.posZ[idx],
+    };
+  }
+
+  getAgentPosition(index, outVec) {
+    if (index < 0 || index >= this.count) return false;
+    outVec.set(this.posX[index], this.posY[index], this.posZ[index]);
+    return true;
   }
 
   setMagnet(active, worldX, worldZ) {
@@ -827,6 +902,25 @@ export class KaratekaCrowd {
   update(delta) {
     this.elapsedTime += delta;
     this.shaderUniforms.uTime.value = this.elapsedTime;
+
+    // Intro 1v1 standoff: everyone waits calmly until the user picks Red (0) or Blue (1)!
+    if (this.mode === 'INTRO_PICK') {
+      for (let i = 0; i < this.count; i++) {
+        this.phase[i] += delta * (i < 2 ? 4.2 : 2.0);
+        const base4 = i * 4;
+        this.animArray[base4] = this.phase[i];
+        // Subtle expectant bounce on the two featured Red vs Blue fighters!
+        this.animArray[base4 + 1] = i < 2 ? 0.16 : 0;
+        this.animArray[base4 + 2] = 0;
+        this.animArray[base4 + 3] = 0;
+        this.lookArray[i * 2] = this.displayTeam[i];
+        this.lookArray[i * 2 + 1] = 0;
+      }
+      this.animAttr.needsUpdate = true;
+      this.lookAttr.needsUpdate = true;
+      this.syncMatrices();
+      return;
+    }
 
     const FRONT_HEADING = -0.25;
     const SIDE_HEADING = FRONT_HEADING + Math.PI * 0.5;

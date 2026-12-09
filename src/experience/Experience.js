@@ -7,6 +7,7 @@ import { Atmosphere } from './Atmosphere.js';
 // Fixed iconic aerial 3/4 direction matching the real Piazza Brescia view
 const FIXED_VIEW_DIR = new THREE.Vector3(-0.22, 0.56, 0.8).normalize();
 const BASE_TARGET = new THREE.Vector3(-0.3, 1.15, 0.65);
+const INTRO_TARGET = new THREE.Vector3(0, 0.34, 3.2);
 
 // Ground-plane pan basis aligned with screen left/right & up/down
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -68,6 +69,9 @@ export class Experience {
       onVictoryStart: () => {
         this.isGrabbingKarateka = false;
         this.shouldReturnZoom = false;
+        this.followedIndex = -1;
+        this.pendingFollowIndex = -1;
+        this.introZoomOutTimer = 0;
         this.diorama.setMagnetIndicator(false);
         const isPortrait = this.camera.aspect < 1;
         this.panTarget.set(0, 0.8, 2.75);
@@ -88,15 +92,20 @@ export class Experience {
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
 
-    // Fixed-angle tabletop camera state
-    this.panTarget = BASE_TARGET.clone();
-    this.panCurrent = BASE_TARGET.clone();
-    this.zoomTarget = 26;
-    this.zoomCurrent = 26;
-    this.preGrabZoom = 26;
+    // Fixed-angle tabletop camera + character follow state
+    this.panTarget = INTRO_TARGET.clone();
+    this.panCurrent = INTRO_TARGET.clone();
+    this.zoomTarget = 8.2;
+    this.zoomCurrent = 8.2;
+    this.preGrabZoom = 18.5;
+    this.followZoom = 18.5;
+    this.followedIndex = -1;
+    this.pendingFollowIndex = -1;
+    this.introZoomOutTimer = 0;
+    this._followPos = new THREE.Vector3();
     this.returnZoomDelay = 0;
     this.shouldReturnZoom = false;
-    this.minZoom = 11.5;
+    this.minZoom = 5.5;
     this.maxZoom = 38;
 
     // Raycasting helpers
@@ -160,7 +169,7 @@ export class Experience {
     this.clampPanTarget();
   }
 
-  clampPanTarget() {
+  clampPanTarget(keepY = false) {
     this.panTarget.x = THREE.MathUtils.clamp(
       this.panTarget.x,
       PAN_BOUNDS.minX,
@@ -171,7 +180,9 @@ export class Experience {
       PAN_BOUNDS.minZ,
       PAN_BOUNDS.maxZ,
     );
-    this.panTarget.y = BASE_TARGET.y;
+    if (!keepY) {
+      this.panTarget.y = BASE_TARGET.y;
+    }
   }
 
   updateGrabbedUnderFinger(clientX, clientY) {
@@ -179,12 +190,12 @@ export class Experience {
     const fx = surfaceHit ? surfaceHit.x : this.crowd.grabTargetX;
     const fz = surfaceHit ? surfaceHit.z : this.crowd.grabTargetZ;
 
-    const landing = this.crowd.dragGrabbedKarateka(fx, fz, this.raycaster.ray);
+    const landing = this.crowd.dragGrabbedKarateka(fx, fz);
     this.diorama.setMagnetIndicator(
       true,
       landing.x,
       landing.z,
-      landing.onWheel ? 0xffd57a : this.grabbedColor,
+      this.grabbedColor,
       landing.y,
     );
   }
@@ -199,6 +210,36 @@ export class Experience {
     };
 
     this.onPointerDown = (event) => {
+      // Intro 1v1 pick: tap Red or Blue -> big HAJIME!, cinematic zoom out, then follow your pick!
+      if (this.crowd.mode === 'INTRO_PICK') {
+        this.setPointerNDC(event.clientX, event.clientY);
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        const chosenIdx = this.crowd.pickIntroChoice(
+          this.raycaster.ray,
+          this.pointer.x,
+        );
+        const info = this.crowd.startFromIntro(chosenIdx);
+        this.diorama.spawnConfetti(info.x, info.y, info.z, info.isAo, 18);
+        this.diorama.spawnRipple(
+          info.x,
+          info.z,
+          2.1,
+          info.isAo ? 0x2463d8 : 0xd93838,
+          info.y,
+        );
+        this.callbacks.onIntroHajime?.(info.isAo ? 'blue' : 'red');
+
+        const isPortrait = this.camera.aspect < 1;
+        this.panTarget.copy(BASE_TARGET);
+        this.zoomTarget = isPortrait ? 27.5 : 23.5;
+        this.followZoom = isPortrait ? 19.0 : 15.5;
+        this.preGrabZoom = this.followZoom;
+        this.introZoomOutTimer = 1.35;
+        this.pendingFollowIndex = info.index;
+        this.followedIndex = -1;
+        return;
+      }
+
       this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       this.callbacks.onFirstInteraction?.();
 
@@ -210,6 +251,8 @@ export class Experience {
           this.diorama.setMagnetIndicator(false);
         }
         this.shouldReturnZoom = false;
+        this.introZoomOutTimer = 0;
+        this.pendingFollowIndex = -1;
         this.isPanningCamera = false;
         const pts = Array.from(this.activePointers.values());
         this.prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
@@ -236,11 +279,9 @@ export class Experience {
       if (pickedIdx !== -1) {
         this.isGrabbingKarateka = true;
         this.isPanningCamera = false;
-
-        // Remember user's overview zoom only if we aren't already waiting to return from a prior grab
-        if (!this.shouldReturnZoom) {
-          this.preGrabZoom = this.zoomTarget;
-        }
+        this.introZoomOutTimer = 0;
+        this.pendingFollowIndex = -1;
+        this.followedIndex = -1;
         this.shouldReturnZoom = false;
 
         const grabInfo = this.crowd.grabKarateka(pickedIdx);
@@ -285,6 +326,9 @@ export class Experience {
             this.minZoom,
             this.maxZoom,
           );
+          if (this.followedIndex >= 0) {
+            this.followZoom = this.zoomTarget;
+          }
         }
         this.applyScreenPanDelta(midX - this.prevPinchMid.x, midY - this.prevPinchMid.y);
 
@@ -305,6 +349,17 @@ export class Experience {
       }
 
       if (this.isPanningCamera) {
+        // Manual drag on empty space releases camera follow so you can freely scout Piazza Brescia
+        if (
+          Math.hypot(
+            event.clientX - this.pointerDownPos.x,
+            event.clientY - this.pointerDownPos.y,
+          ) > 10
+        ) {
+          this.followedIndex = -1;
+          this.pendingFollowIndex = -1;
+          this.introZoomOutTimer = 0;
+        }
         this.applyScreenPanDelta(dx, dy);
       }
     };
@@ -324,8 +379,11 @@ export class Experience {
             dropped.isAo ? 0x2463d8 : 0xd93838,
             dropped.y,
           );
+          // Lock camera to follow this karateka's adventures until you pick another!
+          this.followedIndex = dropped.index;
         }
-        // Hold the macro close-up for a crisp beat so you watch them land, then glide smoothly back out!
+        // Hold the macro close-up for a crisp beat, then glide smoothly to followZoom!
+        this.preGrabZoom = this.followZoom;
         this.shouldReturnZoom = true;
         this.returnZoomDelay = 0.55;
         return;
@@ -354,12 +412,17 @@ export class Experience {
 
     this.onWheel = (event) => {
       event.preventDefault();
+      if (this.crowd.mode === 'INTRO_PICK') return;
       this.shouldReturnZoom = false;
+      this.introZoomOutTimer = 0;
       this.zoomTarget = THREE.MathUtils.clamp(
         this.zoomTarget + event.deltaY * 0.015,
         this.minZoom,
         this.maxZoom,
       );
+      if (this.followedIndex >= 0) {
+        this.followZoom = this.zoomTarget;
+      }
     };
 
     this.onVisibilityChange = () => {
@@ -379,15 +442,21 @@ export class Experience {
 
   updateCameraForViewport(applyImmediately = false) {
     const isPortrait = this.camera.aspect < 1;
-    this.minZoom = 11.5;
+    this.minZoom = 5.5;
     this.maxZoom = isPortrait ? 44 : 36;
+    this.followZoom = isPortrait ? 19.0 : 15.5;
 
     if (applyImmediately) {
-      this.zoomTarget = isPortrait ? 27.5 : 23.5;
+      if (this.crowd.mode === 'INTRO_PICK') {
+        this.zoomTarget = isPortrait ? 8.2 : 6.2;
+        this.panTarget.copy(INTRO_TARGET);
+      } else {
+        this.zoomTarget = isPortrait ? 27.5 : 23.5;
+        this.panTarget.copy(BASE_TARGET);
+      }
       this.zoomCurrent = this.zoomTarget;
-      this.preGrabZoom = this.zoomTarget;
-      this.panTarget.copy(BASE_TARGET);
-      this.panCurrent.copy(BASE_TARGET);
+      this.preGrabZoom = this.followZoom;
+      this.panCurrent.copy(this.panTarget);
       this.syncCameraTransform();
     }
   }
@@ -396,13 +465,17 @@ export class Experience {
     this.isGrabbingKarateka = false;
     this.isPanningCamera = false;
     this.shouldReturnZoom = false;
+    this.followedIndex = -1;
+    this.pendingFollowIndex = -1;
+    this.introZoomOutTimer = 0;
     this.diorama.setMagnetIndicator(false);
     this.crowd.resetMatch();
 
     const isPortrait = this.camera.aspect < 1;
-    this.zoomTarget = isPortrait ? 27.5 : 23.5;
-    this.preGrabZoom = this.zoomTarget;
-    this.panTarget.copy(BASE_TARGET);
+    this.followZoom = isPortrait ? 19.0 : 15.5;
+    this.preGrabZoom = this.followZoom;
+    this.zoomTarget = isPortrait ? 8.2 : 6.2;
+    this.panTarget.copy(INTRO_TARGET);
   }
 
   syncCameraTransform() {
@@ -448,7 +521,17 @@ export class Experience {
     this.lastTime = now;
     this.elapsed += delta;
 
-    // Smoothly return to previous overview zoom after watching the karateka land
+    // After HAJIME! zoom out finishes, smoothly lock onto the chosen karateka's adventures!
+    if (this.introZoomOutTimer > 0) {
+      this.introZoomOutTimer -= delta;
+      if (this.introZoomOutTimer <= 0 && this.pendingFollowIndex >= 0) {
+        this.followedIndex = this.pendingFollowIndex;
+        this.pendingFollowIndex = -1;
+        this.zoomTarget = this.followZoom;
+      }
+    }
+
+    // Smoothly return to follow zoom after watching a dropped karateka land
     if (this.shouldReturnZoom && !this.isGrabbingKarateka) {
       this.returnZoomDelay -= delta;
       if (this.returnZoomDelay <= 0) {
@@ -457,10 +540,33 @@ export class Experience {
       }
     }
 
+    // Steadycam follow on the chosen or last-released karateka until another is grabbed or panned
+    if (
+      this.followedIndex >= 0 &&
+      !this.isGrabbingKarateka &&
+      !this.isPanningCamera &&
+      !this.crowd.winner &&
+      this.crowd.getAgentPosition(this.followedIndex, this._followPos)
+    ) {
+      this.panTarget.set(
+        this._followPos.x,
+        Math.max(0.42, this._followPos.y + 0.36),
+        this._followPos.z,
+      );
+      this.clampPanTarget(true);
+    }
+
     this.updateEdgePan(delta);
 
-    const panT = 1 - Math.exp(-9 * delta);
-    const zoomT = 1 - Math.exp(-(this.isGrabbingKarateka ? 7.5 : 5.0) * delta);
+    const isFollowing = this.followedIndex >= 0 && !this.isGrabbingKarateka;
+    const panRate = isFollowing ? 5.2 : 9.0;
+    const zoomRate = this.isGrabbingKarateka
+      ? 7.5
+      : this.introZoomOutTimer > 0
+        ? 3.2
+        : 4.8;
+    const panT = 1 - Math.exp(-panRate * delta);
+    const zoomT = 1 - Math.exp(-zoomRate * delta);
     const prevPanX = this.panCurrent.x;
     const prevPanZ = this.panCurrent.z;
     const prevZoom = this.zoomCurrent;
