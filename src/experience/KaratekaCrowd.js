@@ -10,13 +10,13 @@ const PZ = 0;
 
 // 4 symmetrical courtyard corner towers (matches PalazzoTurismo.js)
 const TOWERS = [
-  { x: -5.35, z: -7.55, half: 0.96, y: 3.98 },
-  { x: 5.35, z: -7.55, half: 0.96, y: 3.98 },
-  { x: -5.35, z: 2.35, half: 0.96, y: 3.98 },
-  { x: 5.35, z: 2.35, half: 0.96, y: 3.98 },
+  { x: -5.35, z: -7.55, half: 1.05, y: 4.0 },
+  { x: 5.35, z: -7.55, half: 1.05, y: 4.0 },
+  { x: -5.35, z: 2.35, half: 1.05, y: 4.0 },
+  { x: 5.35, z: 2.35, half: 1.05, y: 4.0 },
 ];
 
-// 13 huge, airy combat territories spanning the entire 4x Palazzo & park lawns!
+// 14 huge, airy combat territories spanning the entire 4x Palazzo & park lawns!
 const ZONES = [
   // Rooftop & elevated territories on Palazzo del Turismo
   { name: 'central-court', minX: -3.6, maxX: 3.6, minZ: -5.8, maxZ: 0.8 },
@@ -51,13 +51,16 @@ function isBlockedGround(x, z) {
 }
 
 /**
- * Exact analytical surface height for the 36 x 36 plan-matched Palazzo, vaults, stairs & lawns.
+ * Exact analytical surface height for the 36 x 36 plan-matched Palazzo, vaults, buttresses, planters, stairs & lawns.
  */
 export function getSurfaceHeight(x, z) {
-  // 1. 4 Symmetrical corner towers (y = 3.98)
+  // 1. 4 Symmetrical corner towers (parapet y = 4.0, central drum y = 4.11)
   for (let i = 0; i < TOWERS.length; i++) {
     const t = TOWERS[i];
-    if (Math.abs(x - t.x) <= t.half && Math.abs(z - t.z) <= t.half) {
+    const dx = Math.abs(x - t.x);
+    const dz = Math.abs(z - t.z);
+    if (dx <= t.half && dz <= t.half) {
+      if (dx * dx + dz * dz <= 0.58 * 0.58) return 4.11;
       return t.y;
     }
   }
@@ -106,28 +109,41 @@ export function getSurfaceHeight(x, z) {
     return bestH;
   }
 
-  // 5. Remaining main Palazzo core & buttress borders (including South-East sloping buttress roof!)
-  if (lx >= 6.35 && lx <= 11.82 && lz >= 1.94 && lz <= 3.32) {
-    const t = THREE.MathUtils.clamp((lx - 6.35) / (11.82 - 6.35), 0, 1);
-    return THREE.MathUtils.lerp(2.05, 3.24, t);
+  // 5. Flanking terracotta buttress borders on West wing (North & South) & East wing (North) (top y = 3.53)
+  if (lx >= -11.96 && lx <= -5.74 && ((lz >= -8.28 && lz <= -6.72) || (lz >= 1.56 && lz <= 3.14))) {
+    return 3.53;
   }
-  if (lx >= -6.2 && lx <= 6.2 && lz >= -14.0 && lz <= -6.6) return 3.57;
-  if (lx >= -11.8 && lx <= 11.8 && lz >= -8.2 && lz <= 3.0) return 2.85;
+  if (lx >= 5.74 && lx <= 11.96 && lz >= -8.28 && lz <= -6.72) {
+    return 3.53;
+  }
 
-  // 6. Front Foyer Towers (y = 2.85) & HVAC (y = 2.61) & Wide Front Foyer Roof (y = 2.05)
-  if ((Math.abs(lx + 4.2) <= 0.78 || Math.abs(lx - 4.2) <= 0.78) && lz >= 5.4 && lz <= 8.2) {
-    return 2.85;
+  // 5b. South-East sloping terracotta buttress roof (x: 6.35..11.82, z: 1.94..3.32, y: 2.08 -> 3.28)
+  if (lx >= 6.35 && lx <= 11.96 && lz >= 1.94 && lz <= 3.34) {
+    const t = THREE.MathUtils.clamp((lx - 6.35) / (11.82 - 6.35), 0, 1);
+    return THREE.MathUtils.lerp(2.08, 3.28, t);
   }
-  if (lx >= -1.35 && lx <= 1.35 && lz >= 1.78 && lz <= 3.32) return 2.61;
-  if (lx >= -7.2 && lx <= 7.2 && lz >= 2.4 && lz <= 8.2) return 2.05;
+
+  // 5c. Remaining main Palazzo core & North wing flanking buttresses (y = 3.57)
+  if (lx >= -6.24 && lx <= 6.24 && lz >= -14.0 && lz <= -6.6) return 3.57;
+  if (lx >= -11.82 && lx <= 11.98 && lz >= -8.2 && lz <= 3.0) return 2.85;
+
+  // 6. Front Foyer Towers (HVAC top y = 3.08, tower roof y = 2.96) & Central HVAC (y = 2.61) & Foyer Roof (y = 2.06)
+  const absX = Math.abs(lx);
+  if (Math.abs(absX - 4.2) <= 0.42 && lz >= 6.0 && lz <= 7.64) return 3.08;
+  if (Math.abs(absX - 4.2) <= 0.8 && lz >= 5.42 && lz <= 8.22) return 2.96;
+  if (lx >= -1.36 && lx <= 1.36 && lz >= 1.78 && lz <= 3.34) return 2.61;
+  if (lx >= -7.22 && lx <= 7.22 && lz >= 2.4 && lz <= 8.22) return 2.06;
 
   // 7. Front-Left Tropicarium Annex Roof (y = 1.45)
-  if (lx >= -12.2 && lx <= -7.2 && lz >= 4.8 && lz <= 8.2) return 1.45;
+  if (lx >= -12.22 && lx <= -7.2 && lz >= 4.8 && lz <= 8.22) return 1.45;
 
   // 8. Front-Right Concentric-Square Mosaic Terrace (y = 1.05)
-  if (lx >= 7.2 && lx <= 12.2 && lz >= 3.3 && lz <= 8.2) return 1.05;
+  if (lx >= 7.2 && lx <= 12.22 && lz >= 3.3 && lz <= 8.22) return 1.05;
 
-  // 9. East 2-Flight Descending Stairs with Mid-Landing (x: 12.2 -> 14.0, z: 3.8..5.6, y: 1.05 -> 0.0)
+  // 9. East 2-Flight Descending Stairs (z: 3.8..5.6) & Tall Planter Cheek Walls (y = 0.93)
+  if (lx >= 12.18 && lx <= 14.08 && ((lz >= 3.26 && lz <= 3.82) || (lz >= 5.6 && lz <= 6.16))) {
+    return 0.93;
+  }
   if (lx >= 12.2 && lx <= 14.0 && lz >= 3.8 && lz <= 5.6) {
     if (lx <= 12.92) {
       return THREE.MathUtils.lerp(1.05, 0.52, (lx - 12.2) / 0.72);
@@ -136,8 +152,10 @@ export function getSurfaceHeight(x, z) {
     return THREE.MathUtils.lerp(0.52, 0.0, (lx - 13.26) / 0.74);
   }
 
-  // 9b. Elevated East Promenade Plinth (y = 0.55) & Sloping Concrete Access Ramp
-  if (lx >= 11.8 && lx <= 13.26 && lz >= -7.55 && lz <= 2.35) return 0.55;
+  // 9b. Elevated East Promenade Plinth (y = 0.55), Sloping Concrete Access Ramp & NE Green Planter Pockets
+  if (lx >= 11.8 && lx <= 13.56 && lz >= -9.56 && lz <= -7.54) return 0.62;
+  if (lx >= 7.2 && lx <= 11.2 && lz >= -12.02 && lz <= -10.18) return 0.74;
+  if (lx > 11.98 && lx <= 13.26 && lz >= -7.55 && lz <= 2.35) return 0.55;
   if (lx >= 13.26 && lx <= 13.78 && lz >= -1.6 && lz <= 2.0) {
     const t = THREE.MathUtils.clamp((lz - -1.6) / 3.6, 0, 1);
     return THREE.MathUtils.lerp(0.55, 0.0, t);
@@ -150,11 +168,14 @@ export function getSurfaceHeight(x, z) {
     return THREE.MathUtils.lerp(0.9, 0.0, t);
   }
 
-  // 11. Elevated Entrance Landing (y = 1.05), Side Walkways/Bridges (y = 1.05) & 2-Flight Grand Staircase
+  // 11. Flush Entrance Vestibule (y = 1.84), Entrance Landing (y = 1.05), Side Bridges & 2-Flight Grand Staircase
+  if (lx >= -1.2 && lx <= 1.2 && lz >= 8.2 && lz <= 8.7) return 1.84;
   if (lx >= -2.05 && lx <= 2.05 && lz >= 8.2 && lz <= 10.45) return 1.05;
   // Left & Right elevated side bridges over the front moat + corner connector to concentric terrace
   if (lx >= -7.2 && lx <= 7.2 && lz >= 8.95 && lz <= 9.77) return 1.05;
   if (lx >= 7.2 && lx <= 8.12 && lz >= 8.2 && lz <= 9.77) return 1.05;
+  // West retaining wall continuing left side bridge (y = 0.64)
+  if (lx >= -11.82 && lx <= -7.2 && lz >= 9.04 && lz <= 9.68) return 0.64;
   // 2-Flight Grand Staircase with Mid-Landing (z: 10.45..13.55)
   if (lx >= -2.05 && lx <= 2.05 && lz >= 10.45 && lz <= 13.55) {
     if (lz <= 11.65) {
