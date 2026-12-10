@@ -214,22 +214,35 @@ export function createConcentricSquareRoofTexture() {
 }
 
 /**
- * Soft matte sage-green grass texture for all lawn zones.
+ * Lush, vibrant matte-meadow grass texture with subtle mowed-lawn bands and blade flecks.
  */
 export function createGrassTexture() {
   const size = 256;
   const { canvas, ctx } = makeCanvas(size, size);
 
-  ctx.fillStyle = '#8bb862';
+  // Rich, vibrant sunny-park meadow green
+  ctx.fillStyle = '#4ea642';
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 1600; i++) {
-    const hx = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1);
-    const hy = Math.abs((Math.sin(i * 19.191 + 1.7) * 23421.631) % 1);
-    ctx.fillStyle =
-      i % 2 === 0 ? 'rgba(164, 206, 114, 0.22)' : 'rgba(92, 134, 58, 0.14)';
-    ctx.fillRect(hx * size, hy * size, 3, 3);
+  // Subtle diagonal/stripe mowed-lawn tonal sheen for diorama depth
+  ctx.fillStyle = 'rgba(128, 212, 86, 0.13)';
+  for (let s = 0; s < size; s += 64) {
+    ctx.fillRect(s, 0, 32, size);
   }
 
-  return toTexture(canvas, { repeatX: 4, repeatY: 4 });
+  // Organic sunlit blade highlights and deep lush shadow flecks
+  for (let i = 0; i < 2200; i++) {
+    const hx = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1);
+    const hy = Math.abs((Math.sin(i * 19.191 + 1.7) * 23421.631) % 1);
+    const pick = i % 3;
+    ctx.fillStyle =
+      pick === 0
+        ? 'rgba(136, 224, 92, 0.28)'
+        : pick === 1
+          ? 'rgba(42, 118, 42, 0.22)'
+          : 'rgba(98, 192, 68, 0.20)';
+    ctx.fillRect(hx * size, hy * size, pick === 0 ? 2 : 3, pick === 1 ? 4 : 3);
+  }
+
+  return toTexture(canvas, { repeatX: 0.28, repeatY: 0.28 });
 }

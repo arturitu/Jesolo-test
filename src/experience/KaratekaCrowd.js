@@ -236,10 +236,10 @@ export function getSurfaceHeight(x, z) {
     return THREE.MathUtils.lerp(0.55, 0.0, (lz - 12.25) / 1.3);
   }
 
-  // 12. Raised green lawn beds (y = 0.04)
-  if (x >= 3.6 && x <= 18.0 && z >= 9.78 && z <= 14.4) return 0.04;
-  if (x >= -18.0 && x <= -3.6 && z >= 9.78 && z <= 14.4) return 0.04;
-  if (x >= 13.4 && x <= 18.0 && z >= -13.2 && z <= 2.2) return 0.04;
+  // 12. Raised green lawn beds (extruded beveled grass cushions, top y = 0.145)
+  if (x >= 3.6 && x <= 18.0 && z >= 9.78 && z <= 14.4) return 0.145;
+  if (x >= -18.0 && x <= -3.6 && z >= 9.78 && z <= 14.4) return 0.145;
+  if (x >= 13.4 && x <= 18.0 && z >= -13.2 && z <= 2.2) return 0.145;
 
   return 0.0;
 }

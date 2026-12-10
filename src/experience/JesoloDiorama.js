@@ -66,19 +66,90 @@ export class JesoloDiorama {
       new THREE.MeshStandardMaterial({
         map: grassTex,
         color: 0xffffff,
-        roughness: 0.94,
+        roughness: 0.88,
         metalness: 0.0,
       }),
     );
 
-    const addLawn = (x, z, w, d, h = 0.04) => {
-      const mesh = new THREE.Mesh(
-        this.track(new THREE.BoxGeometry(w, h, d)),
-        grassMat,
+    const curbMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xddd6ca,
+        roughness: 0.9,
+        metalness: 0.0,
+      }),
+    );
+
+    const makeRoundedRect = (w, d, r) => {
+      const hw = w * 0.5;
+      const hd = d * 0.5;
+      const rad = Math.min(r, hw * 0.48, hd * 0.48);
+      const s = new THREE.Shape();
+      s.moveTo(-hw + rad, -hd);
+      s.lineTo(hw - rad, -hd);
+      s.quadraticCurveTo(hw, -hd, hw, -hd + rad);
+      s.lineTo(hw, hd - rad);
+      s.quadraticCurveTo(hw, hd, hw - rad, hd);
+      s.lineTo(-hw + rad, hd);
+      s.quadraticCurveTo(-hw, hd, -hw, hd - rad);
+      s.lineTo(-hw, -hd + rad);
+      s.quadraticCurveTo(-hw, -hd, -hw + rad, -hd);
+      return s;
+    };
+
+    // Extruded pillowed-bevel lawn cushion (top surface sits cleanly at y = 0.145) + subtle rounded stone curb
+    const addLawn = (x, z, w, d) => {
+      const cornerR = Math.min(0.46, w * 0.24, d * 0.24);
+      const bevelSize = 0.06;
+      const bevelThick = 0.045;
+      const extrudeDepth = 0.055; // total vertical thickness = extrudeDepth + 2 * bevelThick = 0.145
+
+      const grassShape = makeRoundedRect(
+        Math.max(0.2, w - bevelSize * 2),
+        Math.max(0.2, d - bevelSize * 2),
+        Math.max(0.08, cornerR - bevelSize * 0.5),
       );
-      mesh.position.set(x, h * 0.5, z);
+      const grassGeo = this.track(
+        new THREE.ExtrudeGeometry(grassShape, {
+          depth: extrudeDepth,
+          bevelEnabled: true,
+          bevelSegments: 4,
+          steps: 1,
+          bevelSize,
+          bevelThickness: bevelThick,
+          curveSegments: 8,
+        }),
+      );
+      // Rotate from XY extrusion (+Z) to XZ ground plane (+Y)
+      grassGeo.rotateX(-Math.PI * 0.5);
+      // Shift so bottom sits cleanly at y = 0 and rounded top cushion rests at y = 0.145
+      grassGeo.translate(0, bevelThick, 0);
+
+      const mesh = new THREE.Mesh(grassGeo, grassMat);
+      mesh.position.set(x, 0, z);
+      mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.group.add(mesh);
+
+      // Crisp rounded limestone curb hugging the base of the lawn bed
+      const curbShape = makeRoundedRect(w + 0.1, d + 0.1, cornerR + 0.04);
+      const curbGeo = this.track(
+        new THREE.ExtrudeGeometry(curbShape, {
+          depth: 0.042,
+          bevelEnabled: true,
+          bevelSegments: 2,
+          steps: 1,
+          bevelSize: 0.02,
+          bevelThickness: 0.015,
+          curveSegments: 8,
+        }),
+      );
+      curbGeo.rotateX(-Math.PI * 0.5);
+      curbGeo.translate(0, 0.015, 0);
+
+      const curb = new THREE.Mesh(curbGeo, curbMat);
+      curb.position.set(x, 0, z);
+      curb.receiveShadow = true;
+      this.group.add(curb);
     };
 
     // 1. North Park Strip along top edge (with right driveway notch matching 1796880911973.jpg)
@@ -103,15 +174,15 @@ export class JesoloDiorama {
       }),
     );
     const wellRim = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.92, 0.14, 0.92)), stoneTrimMat);
-    wellRim.position.set(15.35, 0.08, 0.25);
+    wellRim.position.set(15.35, 0.18, 0.25);
     wellRim.castShadow = true;
     wellRim.receiveShadow = true;
     this.group.add(wellRim);
     const wellInner = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.68, 0.06, 0.68)), grassMat);
-    wellInner.position.set(15.35, 0.13, 0.25);
+    wellInner.position.set(15.35, 0.23, 0.25);
     this.group.add(wellInner);
     const bollard = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.28, 0.3, 0.28)), stoneTrimMat);
-    bollard.position.set(16.25, 0.17, -2.55);
+    bollard.position.set(16.25, 0.27, -2.55);
     bollard.castShadow = true;
     bollard.receiveShadow = true;
     this.group.add(bollard);
