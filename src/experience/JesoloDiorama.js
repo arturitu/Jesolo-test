@@ -71,35 +71,12 @@ export class JesoloDiorama {
       }),
     );
 
-    const darkGreenMat = this.track(
-      new THREE.MeshStandardMaterial({
-        color: 0x5d8b46,
-        roughness: 0.94,
-        metalness: 0.0,
-      }),
-    );
-
     const addLawn = (x, z, w, d, h = 0.04) => {
       const mesh = new THREE.Mesh(
         this.track(new THREE.BoxGeometry(w, h, d)),
         grassMat,
       );
       mesh.position.set(x, h * 0.5, z);
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
-    };
-
-    const addHedge = (x1, z1, x2, z2, width = 0.32, height = 0.28) => {
-      const dx = x2 - x1;
-      const dz = z2 - z1;
-      const len = Math.hypot(dx, dz);
-      const mesh = new THREE.Mesh(
-        this.track(new THREE.BoxGeometry(len, height, width)),
-        darkGreenMat,
-      );
-      mesh.position.set((x1 + x2) * 0.5, height * 0.5 + 0.02, (z1 + z2) * 0.5);
-      mesh.rotation.y = -Math.atan2(dz, dx);
-      mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.group.add(mesh);
     };
@@ -115,13 +92,8 @@ export class JesoloDiorama {
     addLawn(-14.6, 1.4, 1.4, 4.4);
     addLawn(-14.6, 6.2, 2.2, 2.8);
 
-    // 3. Large East Rectangular Park Lawn (x: 13.4..18.0, z: -13.2..2.2) + sculpted SW curved hedge & architectural ground details
+    // 3. Large East Rectangular Park Lawn (x: 13.4..18.0, z: -13.2..2.2) + architectural ground details
     addLawn(15.7, -5.5, 4.6, 15.4);
-    // Curved dark-green accent hedge framing the SW corner of the East lawn next to the access ramp
-    addHedge(13.65, 2.02, 14.35, 2.02, 0.34, 0.28);
-    addHedge(14.35, 2.02, 14.68, 1.62, 0.34, 0.28);
-    addHedge(14.68, 1.62, 14.55, 1.15, 0.34, 0.28);
-    addHedge(14.55, 1.15, 14.05, 0.96, 0.34, 0.28);
     // Crisp square stone-rimmed light-well / planter & small light-gray utility cube on East lawn
     const stoneTrimMat = this.track(
       new THREE.MeshStandardMaterial({
@@ -144,23 +116,11 @@ export class JesoloDiorama {
     bollard.receiveShadow = true;
     this.group.add(bollard);
 
-    // 4. South-Right Big Green Lawn (x: 3.6..18.0, z: 9.78..14.4) + sculpted dark-green geometric wedge matching close-up
+    // 4. South-Right Big Green Lawn (x: 3.6..18.0, z: 9.78..14.4)
     addLawn(10.8, 12.09, 14.4, 4.62);
-    // Angled signature hedge wedge meeting the outer edge of the right side bridge
-    addHedge(3.6, 13.75, 5.75, 9.95, 0.42, 0.3);
-    addHedge(5.75, 9.95, 5.15, 13.65, 0.42, 0.3);
-    addHedge(5.15, 13.65, 8.85, 13.85, 0.36, 0.28);
-    // Small front accent hedge blocks along the plaza curb
-    addHedge(2.45, 14.15, 3.35, 14.15, 0.34, 0.24);
-    // Sculpted curved dark-green hedge wrapping the East edge of the concentric-terrace forecourt
-    addHedge(11.95, 9.95, 12.45, 10.35, 0.34, 0.28);
-    addHedge(12.45, 10.35, 13.45, 10.35, 0.34, 0.28);
-    addHedge(17.7, 9.85, 17.7, 14.2, 0.36, 0.26);
 
     // 5. South-Left Green Lawn under the Ferris Wheel (x: -18.0..-3.6, z: 9.78..14.4)
     addLawn(-10.8, 12.09, 14.4, 4.62);
-    addHedge(-3.7, 9.85, -3.7, 14.3, 0.34, 0.26);
-    addHedge(-8.4, 9.9, -3.7, 12.4, 0.34, 0.26);
   }
 
   buildTactileIndicators() {

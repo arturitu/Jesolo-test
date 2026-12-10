@@ -30,6 +30,7 @@ const ZONES = [
   // Spacious ground plazas & green park lawns
   { name: 'entrance-forecourt', minX: -3.2, maxX: 3.2, minZ: 13.5, maxZ: 15.1 },
   { name: 'south-right-lawn', minX: 4.6, maxX: 16.8, minZ: 9.6, maxZ: 13.8 },
+  { name: 'south-left-lawn', minX: -13.2, maxX: -4.2, minZ: 10.0, maxZ: 13.8 },
   { name: 'east-lawn-south', minX: 13.8, maxX: 17.2, minZ: -2.0, maxZ: 2.2 },
   { name: 'east-lawn-north', minX: 13.8, maxX: 17.2, minZ: -12.6, maxZ: -2.5 },
   { name: 'west-courtyard', minX: -14.8, maxX: -12.6, minZ: -6.0, maxZ: 3.5 },
@@ -41,10 +42,10 @@ export const GRAB_LIFT_Y = 0.62;
 export const MAGNET_CAPTAIN_MODE = true;
 
 /**
- * Keeps karatekas out of the south-left Ferris wheel lawn pocket and within the 36x36 playable board.
+ * Keeps karatekas out of the relocated Ferris wheel base pad (-16.2, 12.2) and within the 36x36 playable board.
  */
 function isBlockedGround(x, z) {
-  if (x < -4.2 && z > 8.6) return true;
+  if (x < -13.7 && z > 10.6 && z < 14.0) return true;
   if (x < BOUNDS.minX || x > BOUNDS.maxX || z < BOUNDS.minZ || z > BOUNDS.maxZ) return true;
   return false;
 }
@@ -165,6 +166,7 @@ export function getSurfaceHeight(x, z) {
 
   // 12. Raised green lawn beds (y = 0.04)
   if (x >= 3.6 && x <= 18.0 && z >= 9.78 && z <= 14.4) return 0.04;
+  if (x >= -18.0 && x <= -3.6 && z >= 9.78 && z <= 14.4) return 0.04;
   if (x >= 13.4 && x <= 18.0 && z >= -13.2 && z <= 2.2) return 0.04;
 
   return 0.0;
@@ -947,13 +949,9 @@ export class KaratekaCrowd {
     this.grabHoverCabin = -1;
     let clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.25, BOUNDS.maxX - 0.25);
     let clampedZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.25, BOUNDS.maxZ - 0.25);
-    // Keep dropped karatekas cleanly out of the south-left Ferris wheel pocket!
-    if (clampedX < -4.2 && clampedZ > 8.6) {
-      if (-4.2 - clampedX < clampedZ - 8.6) {
-        clampedX = -4.2;
-      } else {
-        clampedZ = 8.6;
-      }
+    // Keep dropped karatekas out of the relocated Ferris wheel base pad (-16.2, 12.2)
+    if (clampedX < -13.7 && clampedZ > 10.6 && clampedZ < 14.0) {
+      clampedX = -13.7;
     }
     const surfaceY = getSurfaceHeight(clampedX, clampedZ);
 
@@ -1189,12 +1187,8 @@ export class KaratekaCrowd {
     if (active) {
       let cx = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.3, BOUNDS.maxX - 0.3);
       let cz = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.3, BOUNDS.maxZ - 0.3);
-      if (cx < -4.2 && cz > 8.6) {
-        if (-4.2 - cx < cz - 8.6) {
-          cx = -4.2;
-        } else {
-          cz = 8.6;
-        }
+      if (cx < -13.7 && cz > 10.6 && cz < 14.0) {
+        cx = -13.7;
       }
       this.magnetPos.set(cx, cz);
       return { x: cx, y: getSurfaceHeight(cx, cz), z: cz };
