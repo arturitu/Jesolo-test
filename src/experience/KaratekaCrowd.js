@@ -36,6 +36,9 @@ const ZONES = [
 ];
 
 export const GRAB_LIFT_Y = 0.62;
+// Temporary gameplay experiment: selected teammate acts as a magnet for allies; if converted, pick another teammate!
+// Set to false to instantly restore the previous grab-and-drop 2v1 mechanic.
+export const MAGNET_CAPTAIN_MODE = true;
 
 /**
  * Keeps karatekas out of the south-left Ferris wheel lawn pocket and within the 36x36 playable board.
@@ -595,9 +598,10 @@ export class KaratekaCrowd {
     this.localCrowdCount = new Uint8Array(this.count);
     this.targetedCount = new Uint8Array(this.count);
 
-    // Individual fingertip grab state
+    // Individual fingertip grab state / Magnet Captain selection
     this.grabbedIndex = -1;
     this.followedIndex = -1;
+    this.magnetCaptainIndex = -1;
     this.grabTargetX = 0;
     this.grabTargetY = 0;
     this.grabTargetZ = 0;
@@ -610,7 +614,7 @@ export class KaratekaCrowd {
     this.mode = 'INTRO_PICK';
     this.modeTimer = 0;
 
-    // Match state for Domino 2v1 gameplay
+    // Match state for Domino 2v1 / Magnet Captain gameplay
     this.playerTeam = null; // 0 = Aka Red, 1 = Ao Blue (locked on intro pick)
     this.crowdReveal = 0; // 0 during INTRO_PICK (only 2 fighters visible) -> 1 after HAJIME!
     this.winner = null; // null | 'red' | 'blue'
@@ -632,6 +636,7 @@ export class KaratekaCrowd {
   resetMatch() {
     this.grabbedIndex = -1;
     this.grabHoverCabin = -1;
+    this.magnetCaptainIndex = -1;
     this.playerTeam = null;
     this.crowdReveal = 0;
     this.winner = null;
@@ -853,6 +858,7 @@ export class KaratekaCrowd {
       }
     }
 
+    this.magnetCaptainIndex = -1;
     this.callbacks.onVictoryStart?.(winner === 'blue');
   }
 
@@ -863,7 +869,7 @@ export class KaratekaCrowd {
     let bestCamDist = Infinity;
 
     for (let i = 0; i < this.count; i++) {
-      // You can only pick & drag karatekas from YOUR chosen team!
+      // You can only pick karatekas from YOUR chosen team!
       if (this.playerTeam !== null) {
         const agentTeam = this.teamArray[i] > 0.5 ? 1 : 0;
         if (agentTeam !== this.playerTeam) continue;
@@ -886,6 +892,28 @@ export class KaratekaCrowd {
     }
 
     return bestIdx;
+  }
+
+  /**
+   * Selects a teammate as the active Magnet Captain so nearby allies rally toward them.
+   */
+  selectMagnetCaptain(index) {
+    if (index < 0 || index >= this.count || this.winner) return null;
+    const agentTeam = this.teamArray[index] > 0.5 ? 1 : 0;
+    if (this.playerTeam !== null && agentTeam !== this.playerTeam) return null;
+
+    this.magnetCaptainIndex = index;
+    if (this.hopY[index] === 0) {
+      this.hopVel[index] = 1.95;
+    }
+    this.celebrateUnitTimer[index] = Math.max(this.celebrateUnitTimer[index], 0.45);
+    return {
+      index,
+      isAo: this.teamArray[index] > 0.5,
+      x: this.posX[index],
+      y: this.posY[index],
+      z: this.posZ[index],
+    };
   }
 
   grabKarateka(index) {
@@ -1121,8 +1149,15 @@ export class KaratekaCrowd {
 
     // Chosen fighter leaps into action with a joyful spark!
     this.hopVel[idx] = 2.8;
-    this.heroTimer[idx] = 2.6;
-    this.convertCooldown[idx] = 3.0;
+    if (MAGNET_CAPTAIN_MODE) {
+      this.magnetCaptainIndex = idx;
+      this.heroTimer[idx] = 0;
+      this.convertCooldown[idx] = 1.8;
+    } else {
+      this.magnetCaptainIndex = -1;
+      this.heroTimer[idx] = 2.6;
+      this.convertCooldown[idx] = 3.0;
+    }
 
     const other = idx === 0 ? 1 : 0;
     this.hopVel[other] = 1.6;
@@ -1559,34 +1594,47 @@ export class KaratekaCrowd {
         this.targetedCount[nearestEnemy] += 1;
       }
 
-      // --- DOMINO 2v1 CONVERSION MECHANIC ---
-      // Unassisted background skirmishes stay calm; player-dropped Champions trigger crisp Domino flips!
+      // --- CONVERSION MECHANIC (MAGNET_CAPTAIN_MODE vs original DOMINO 2v1) ---
       if (!this.winner && this.convertCooldown[i] <= 0 && this.mode === 'ROAM') {
-        if (localEnemies >= 2 && localEnemies > localAllies) {
+        if (MAGNET_CAPTAIN_MODE) {
+          if (localEnemies > localAllies) {
+            const advantage = localEnemies - localAllies;
+            this.pressure[i] += advantage * 0.52 * delta;
+          } else if (this.pressure[i] > 0) {
+            const decay = localEnemies > 0 ? 0.16 : 0.55;
+            this.pressure[i] = Math.max(0, this.pressure[i] - decay * delta);
+          }
+        } else if (localEnemies >= 2 && localEnemies > localAllies) {
           const advantage = localEnemies - localAllies;
           const rate = enemyHeroNearby ? 0.68 : 0.18;
           this.pressure[i] += advantage * rate * delta;
-          if (this.pressure[i] >= 1.0) {
-            const newTeam = myTeam > 0.5 ? 0 : 1;
-            this.teamArray[i] = newTeam;
-            this.pressure[i] = 0;
-            this.convertCooldown[i] = 2.4;
-            this.hopVel[i] = 2.65;
-            // Converted fighter drops to knees briefly (#8 Derrotado / Triste) before fighting for new team!
-            this.defeatTimer[i] = 1.15;
-            this.hurtTimer[i] = 0;
-            this.fatigueTimer[i] = 0;
-            // Nearby triumphant allies cheer (#9 Victoria / Celebración)!
-            if (nearestEnemy !== -1 && this.teamArray[nearestEnemy] === newTeam) {
-              this.celebrateUnitTimer[nearestEnemy] = 1.1;
-              if (this.hopY[nearestEnemy] === 0) {
-                this.hopVel[nearestEnemy] = 2.2;
-              }
-            }
-            this.callbacks.onConvert?.(x, y, z, newTeam > 0.5);
-          }
         } else if (this.pressure[i] > 0) {
           this.pressure[i] = Math.max(0, this.pressure[i] - 0.65 * delta);
+        }
+
+        if (this.pressure[i] >= 1.0) {
+          const newTeam = myTeam > 0.5 ? 0 : 1;
+          this.teamArray[i] = newTeam;
+          this.pressure[i] = 0;
+          this.convertCooldown[i] = 2.4;
+          this.hopVel[i] = 2.65;
+          // Converted fighter drops to knees briefly (#8 Derrotado / Triste) before fighting for new team!
+          this.defeatTimer[i] = 1.15;
+          this.hurtTimer[i] = 0;
+          this.fatigueTimer[i] = 0;
+          // Nearby triumphant allies cheer (#9 Victoria / Celebración)!
+          if (nearestEnemy !== -1 && this.teamArray[nearestEnemy] === newTeam) {
+            this.celebrateUnitTimer[nearestEnemy] = 1.1;
+            if (this.hopY[nearestEnemy] === 0) {
+              this.hopVel[nearestEnemy] = 2.2;
+            }
+          }
+          // If the player's selected Magnet Captain gets converted, deactivate magnet so player must pick another teammate!
+          if (MAGNET_CAPTAIN_MODE && i === this.magnetCaptainIndex) {
+            this.magnetCaptainIndex = -1;
+            this.callbacks.onCaptainConverted?.(i, x, y, z);
+          }
+          this.callbacks.onConvert?.(x, y, z, newTeam > 0.5);
         }
       } else {
         this.pressure[i] = Math.max(0, this.pressure[i] - 1.5 * delta);
@@ -1800,6 +1848,12 @@ export class KaratekaCrowd {
                 this.hurtTimer[nearestEnemy] = 0.52;
                 this.velX[nearestEnemy] += (edx / edist) * 1.5;
                 this.velZ[nearestEnemy] += (edz / edist) * 1.5;
+                if (MAGNET_CAPTAIN_MODE && this.convertCooldown[nearestEnemy] <= 0) {
+                  this.pressure[nearestEnemy] = Math.min(
+                    1.0,
+                    this.pressure[nearestEnemy] + 0.28,
+                  );
+                }
               }
             }
           } else {
@@ -1852,6 +1906,36 @@ export class KaratekaCrowd {
           vz *= 0.84;
         }
 
+        // --- MAGNET CAPTAIN RALLY PULL (allies rush toward the player's selected karateka!) ---
+        let isMagnetizedAlly = false;
+        if (
+          MAGNET_CAPTAIN_MODE &&
+          !isIncapacitated &&
+          this.magnetCaptainIndex >= 0 &&
+          i !== this.magnetCaptainIndex &&
+          this.teamArray[i] === this.teamArray[this.magnetCaptainIndex]
+        ) {
+          const capX = this.posX[this.magnetCaptainIndex];
+          const capZ = this.posZ[this.magnetCaptainIndex];
+          const mdx = capX - x;
+          const mdz = capZ - z;
+          const mdist = Math.hypot(mdx, mdz);
+          if (mdist > 1.35 && mdist < 14.5) {
+            isMagnetizedAlly = true;
+            const inCloseDuel =
+              nearestEnemy !== -1 &&
+              Math.hypot(this.posX[nearestEnemy] - x, this.posZ[nearestEnemy] - z) < engageDist;
+            const pull = inCloseDuel ? 2.6 : mdist > 3.0 ? 9.5 : 5.4;
+            steerX += (mdx / mdist) * pull;
+            steerZ += (mdz / mdist) * pull;
+            maxSpeed = Math.max(maxSpeed, this.baseSpeed[i] * (inCloseDuel ? 1.2 : 1.55));
+            if (!inCloseDuel && mdist > 2.4) {
+              poseId = 15;
+              faceIdx = 14; // #15 Esquive / Rapidez sprinting to rally!
+            }
+          }
+        }
+
         // Priority situational overrides (always clearly visible!)
         if (this.defeatTimer[i] > 0) {
           poseId = 10;
@@ -1876,18 +1960,21 @@ export class KaratekaCrowd {
           faceIdx = 12; // #13 Bloqueo / Defensa bajo presión!
         }
 
-        // Gentle home-territory pull keeps rooftops, towers, terrace & all plaza corners populated!
-        if (this.zoneIdx[i] <= -2) {
-          const tower = TOWERS[-2 - this.zoneIdx[i]];
-          steerX += (tower.x - x) * 3.5;
-          steerZ += (tower.z - z) * 3.5;
-        } else if (this.zoneIdx[i] >= 0) {
-          const zn = ZONES[this.zoneIdx[i]];
-          const margin = 0.22;
-          if (x < zn.minX + margin) steerX += (zn.minX + margin - x) * 5.5;
-          if (x > zn.maxX - margin) steerX += (zn.maxX - margin - x) * 5.5;
-          if (z < zn.minZ + margin) steerZ += (zn.minZ + margin - z) * 5.5;
-          if (z > zn.maxZ - margin) steerZ += (zn.maxZ - margin - z) * 5.5;
+        // Gentle home-territory pull keeps rooftops, towers, terrace & all plaza corners populated
+        // (suspended while rallying to the active Magnet Captain!)
+        if (!isMagnetizedAlly) {
+          if (this.zoneIdx[i] <= -2) {
+            const tower = TOWERS[-2 - this.zoneIdx[i]];
+            steerX += (tower.x - x) * 3.5;
+            steerZ += (tower.z - z) * 3.5;
+          } else if (this.zoneIdx[i] >= 0) {
+            const zn = ZONES[this.zoneIdx[i]];
+            const margin = 0.22;
+            if (x < zn.minX + margin) steerX += (zn.minX + margin - x) * 5.5;
+            if (x > zn.maxX - margin) steerX += (zn.maxX - margin - x) * 5.5;
+            if (z < zn.minZ + margin) steerZ += (zn.minZ + margin - z) * 5.5;
+            if (z > zn.maxZ - margin) steerZ += (zn.maxZ - margin - z) * 5.5;
+          }
         }
       }
 

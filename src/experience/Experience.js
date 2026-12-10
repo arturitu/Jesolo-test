@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { JesoloDiorama } from './JesoloDiorama.js';
-import { KaratekaCrowd, getSurfaceNormal } from './KaratekaCrowd.js';
+import { KaratekaCrowd, getSurfaceNormal, MAGNET_CAPTAIN_MODE } from './KaratekaCrowd.js';
 import { Atmosphere } from './Atmosphere.js';
 
 // Clean front-right 3/4 view showcasing the full 36x36 architectural maquette
@@ -60,11 +60,18 @@ export class Experience {
       onConvert: (x, y, z, isAo) => {
         this.diorama.spawnConfetti(x, y, z, isAo, 12);
       },
+      onCaptainConverted: () => {
+        // Selected Magnet Captain flipped color -> release magnet & camera lock so player picks another teammate!
+        this.followedIndex = -1;
+        this.pendingFollowIndex = -1;
+        this.isCameraFollowing = false;
+      },
       onVictoryStart: () => {
         this.isGrabbingKarateka = false;
         this.shouldReturnZoom = false;
         this.followedIndex = -1;
         this.pendingFollowIndex = -1;
+        this.isCameraFollowing = false;
         this.introZoomOutTimer = 0;
         this.diorama.setMagnetIndicator(false);
         const isPortrait = this.camera.aspect < 1;
@@ -84,7 +91,7 @@ export class Experience {
     });
     this.scene.add(this.crowd.mesh);
 
-    // Subtle floor ring right under the followed karateka tinted in their exact team color
+    // Subtle floor ring right under the followed / Magnet Captain karateka tinted in their exact team color
     this.beaconDisposables = [];
     const ringGeo = new THREE.RingGeometry(0.22, 0.31, 32);
     ringGeo.rotateX(-Math.PI * 0.5);
@@ -92,7 +99,7 @@ export class Experience {
     this.followBeaconMat = new THREE.MeshBasicMaterial({
       color: 0xe62028,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.82,
       depthWrite: false,
       side: THREE.DoubleSide,
       polygonOffset: true,
@@ -102,7 +109,24 @@ export class Experience {
     this.followBeacon = new THREE.Mesh(ringGeo, this.followBeaconMat);
     this.followBeacon.visible = false;
     this.scene.add(this.followBeacon);
-    this.beaconDisposables.push(ringGeo, this.followBeaconMat);
+
+    // Secondary inward-contracting magnetic pulse ring for MAGNET_CAPTAIN_MODE
+    const waveGeo = new THREE.RingGeometry(0.92, 1.0, 40);
+    waveGeo.rotateX(-Math.PI * 0.5);
+    this.magnetWaveMat = new THREE.MeshBasicMaterial({
+      color: 0xe62028,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+    this.magnetWaveRing = new THREE.Mesh(waveGeo, this.magnetWaveMat);
+    this.magnetWaveRing.visible = false;
+    this.scene.add(this.magnetWaveRing);
+
+    this.beaconDisposables.push(ringGeo, this.followBeaconMat, waveGeo, this.magnetWaveMat);
     this._surfaceNormal = new THREE.Vector3(0, 1, 0);
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
@@ -116,6 +140,7 @@ export class Experience {
     this.followZoom = 23.5;
     this.followedIndex = -1;
     this.pendingFollowIndex = -1;
+    this.isCameraFollowing = false;
     this.introZoomOutTimer = 0;
     this._followPos = new THREE.Vector3();
     this.returnZoomDelay = 0;
@@ -286,42 +311,45 @@ export class Experience {
       this.lastDragClient.y = event.clientY;
       this.pointerDownTime = performance.now();
 
-      // 1. Check if user touched ANY karateka -> pick them up & glide into close-up macro zoom!
-      this.setPointerNDC(event.clientX, event.clientY);
-      this.dragNDC.x = this.pointer.x;
-      this.dragNDC.y = this.pointer.y;
-      this.raycaster.setFromCamera(this.pointer, this.camera);
-      const pickedIdx = this.crowd.pickKarateka(this.raycaster.ray, 0.85);
+      // 1. In classic Grab-and-Drop mode, touching a teammate picks them up into macro zoom
+      if (!MAGNET_CAPTAIN_MODE) {
+        this.setPointerNDC(event.clientX, event.clientY);
+        this.dragNDC.x = this.pointer.x;
+        this.dragNDC.y = this.pointer.y;
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        const pickedIdx = this.crowd.pickKarateka(this.raycaster.ray, 0.85);
 
-      if (pickedIdx !== -1) {
-        this.isGrabbingKarateka = true;
-        this.isPanningCamera = false;
-        this.introZoomOutTimer = 0;
-        this.pendingFollowIndex = -1;
-        this.followedIndex = -1;
-        this.shouldReturnZoom = false;
+        if (pickedIdx !== -1) {
+          this.isGrabbingKarateka = true;
+          this.isPanningCamera = false;
+          this.introZoomOutTimer = 0;
+          this.pendingFollowIndex = -1;
+          this.followedIndex = -1;
+          this.isCameraFollowing = false;
+          this.shouldReturnZoom = false;
 
-        const grabInfo = this.crowd.grabKarateka(pickedIdx);
-        this.grabbedColor = grabInfo.isAo ? 0x2463d8 : 0xd93838;
-        getSurfaceNormal(grabInfo.x, grabInfo.z, this._surfaceNormal);
-        this.diorama.setMagnetIndicator(
-          true,
-          grabInfo.x,
-          grabInfo.z,
-          this.grabbedColor,
-          grabInfo.y,
-          this._surfaceNormal,
-        );
+          const grabInfo = this.crowd.grabKarateka(pickedIdx);
+          this.grabbedColor = grabInfo.isAo ? 0x2463d8 : 0xd93838;
+          getSurfaceNormal(grabInfo.x, grabInfo.z, this._surfaceNormal);
+          this.diorama.setMagnetIndicator(
+            true,
+            grabInfo.x,
+            grabInfo.z,
+            this.grabbedColor,
+            grabInfo.y,
+            this._surfaceNormal,
+          );
 
-        // Swoop into macro close-up centered smoothly around the grabbed karateka for precision placement!
-        this.zoomTarget = GRAB_MACRO_ZOOM;
-        this.panTarget.x = THREE.MathUtils.lerp(this.panTarget.x, grabInfo.x, 0.72);
-        this.panTarget.z = THREE.MathUtils.lerp(this.panTarget.z, grabInfo.z, 0.72);
-        this.clampPanTarget();
-        return;
+          // Swoop into macro close-up centered smoothly around the grabbed karateka for precision placement!
+          this.zoomTarget = GRAB_MACRO_ZOOM;
+          this.panTarget.x = THREE.MathUtils.lerp(this.panTarget.x, grabInfo.x, 0.72);
+          this.panTarget.z = THREE.MathUtils.lerp(this.panTarget.z, grabInfo.z, 0.72);
+          this.clampPanTarget();
+          return;
+        }
       }
 
-      // 2. Otherwise dragging empty space smoothly pans the fixed camera across Piazza Brescia
+      // 2. Dragging pans the camera across Piazza Brescia (in MAGNET_CAPTAIN_MODE, a tap selects a teammate as Magnet Captain!)
       this.isPanningCamera = true;
     };
 
@@ -368,14 +396,18 @@ export class Experience {
       }
 
       if (this.isPanningCamera) {
-        // Manual drag on empty space releases camera follow so you can freely scout Piazza Brescia
+        // Manual drag releases camera auto-follow so you can scout freely
+        // (in MAGNET_CAPTAIN_MODE, your active Magnet Captain stays magnetized while you scout!)
         if (
           Math.hypot(
             event.clientX - this.pointerDownPos.x,
             event.clientY - this.pointerDownPos.y,
           ) > 10
         ) {
-          this.followedIndex = -1;
+          this.isCameraFollowing = false;
+          if (!MAGNET_CAPTAIN_MODE) {
+            this.followedIndex = -1;
+          }
           this.pendingFollowIndex = -1;
           this.introZoomOutTimer = 0;
         }
@@ -393,6 +425,7 @@ export class Experience {
         if (dropped) {
           // Lock camera & overhead beacon to follow this karateka until you pick another!
           this.followedIndex = dropped.index;
+          this.isCameraFollowing = true;
         }
         // Hold the macro close-up for a crisp beat, then glide smoothly to followZoom!
         this.preGrabZoom = this.followZoom;
@@ -411,6 +444,25 @@ export class Experience {
 
         this.setPointerNDC(event.clientX, event.clientY);
         this.raycaster.setFromCamera(this.pointer, this.camera);
+
+        // In MAGNET_CAPTAIN_MODE, tapping a teammate of your color selects them as the active Magnet Captain!
+        if (MAGNET_CAPTAIN_MODE) {
+          const pickedIdx = this.crowd.pickKarateka(this.raycaster.ray, 0.98);
+          if (pickedIdx !== -1) {
+            const captain = this.crowd.selectMagnetCaptain(pickedIdx);
+            if (captain) {
+              this.followedIndex = captain.index;
+              this.isCameraFollowing = true;
+              this.introZoomOutTimer = 0;
+              this.pendingFollowIndex = -1;
+              if (this.zoomTarget > this.followZoom + 4) {
+                this.zoomTarget = this.followZoom;
+              }
+              return;
+            }
+          }
+        }
+
         const wheelHits = this.raycaster.intersectObject(
           this.diorama.wheel.hitMesh,
           false,
@@ -478,6 +530,7 @@ export class Experience {
     this.shouldReturnZoom = false;
     this.followedIndex = -1;
     this.pendingFollowIndex = -1;
+    this.isCameraFollowing = false;
     this.introZoomOutTimer = 0;
     this.diorama.setMagnetIndicator(false);
     this.crowd.resetMatch();
@@ -537,6 +590,7 @@ export class Experience {
       this.introZoomOutTimer -= delta;
       if (this.introZoomOutTimer <= 0 && this.pendingFollowIndex >= 0) {
         this.followedIndex = this.pendingFollowIndex;
+        this.isCameraFollowing = true;
         this.pendingFollowIndex = -1;
         this.zoomTarget = this.followZoom;
       }
@@ -551,7 +605,7 @@ export class Experience {
       }
     }
 
-    // Steadycam follow on the chosen or last-released karateka until another is grabbed or panned
+    // Steadycam follow on the chosen or last-selected karateka
     this.crowd.followedIndex =
       this.followedIndex >= 0 && !this.crowd.winner ? this.followedIndex : -1;
 
@@ -581,7 +635,26 @@ export class Experience {
       const pulse = 1 + Math.sin(this.elapsed * 5.0) * 0.05;
       this.followBeacon.scale.setScalar(pulse);
 
-      if (!this.isPanningCamera) {
+      // In MAGNET_CAPTAIN_MODE, show a crisp inward-contracting magnetic wave ring pulling allies in!
+      if (MAGNET_CAPTAIN_MODE && this.crowd.magnetCaptainIndex === this.followedIndex) {
+        const waveT = (this.elapsed * 1.15) % 1;
+        const radius = THREE.MathUtils.lerp(1.55, 0.3, waveT);
+        const fade = Math.sin(waveT * Math.PI);
+        this.magnetWaveMat.color.setHex(teamHex);
+        this.magnetWaveMat.opacity = 0.52 * fade;
+        this.magnetWaveRing.visible = true;
+        this.magnetWaveRing.position.set(
+          this._followPos.x + n.x * 0.045,
+          this._followPos.y + n.y * 0.045,
+          this._followPos.z + n.z * 0.045,
+        );
+        this.magnetWaveRing.quaternion.setFromUnitVectors(WORLD_UP, n);
+        this.magnetWaveRing.scale.setScalar(radius);
+      } else {
+        this.magnetWaveRing.visible = false;
+      }
+
+      if (this.isCameraFollowing && !this.isPanningCamera) {
         this.panTarget.set(
           this._followPos.x,
           Math.max(0.42, this._followPos.y + 0.36),
@@ -591,11 +664,12 @@ export class Experience {
       }
     } else {
       this.followBeacon.visible = false;
+      this.magnetWaveRing.visible = false;
     }
 
     this.updateEdgePan(delta);
 
-    const isFollowing = this.followedIndex >= 0 && !this.isGrabbingKarateka;
+    const isFollowing = this.isCameraFollowing && this.followedIndex >= 0 && !this.isGrabbingKarateka;
     const panRate = isFollowing ? 5.2 : 9.0;
     const zoomRate = this.isGrabbingKarateka
       ? 7.5
