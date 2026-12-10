@@ -20,7 +20,6 @@ const victoryBand = document.querySelector('#victory-band');
 const victoryKicker = document.querySelector('#victory-kicker');
 const victoryTitle = document.querySelector('#victory-title');
 const victoryRetry = document.querySelector('#victory-retry');
-const soundToggle = document.querySelector('#sound-toggle');
 
 let hajimeTimeout = null;
 let victoryBannerTimeout = null;
@@ -76,19 +75,6 @@ const experience = new Experience(canvas, {
     bustedTitle.classList.toggle('is-blue', scoringTeam === 'blue');
     bustedOverlay.hidden = false;
   },
-});
-
-const syncSoundToggle = () => {
-  const muted = experience.isMuted();
-  soundToggle.textContent = muted ? '🔇' : '🔊';
-  soundToggle.classList.toggle('is-muted', muted);
-  soundToggle.setAttribute('aria-pressed', String(muted));
-};
-syncSoundToggle();
-
-soundToggle.addEventListener('click', () => {
-  experience.toggleMute();
-  syncSoundToggle();
 });
 
 pickAkaBtn.addEventListener('click', () => experience.selectIntroTeam('red'));

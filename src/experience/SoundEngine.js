@@ -11,11 +11,6 @@ export class SoundEngine {
     this.noiseBuffer = null;
 
     this.muted = false;
-    try {
-      this.muted = window.localStorage.getItem('jesolo_hajime_muted') === '1';
-    } catch {
-      this.muted = false;
-    }
 
     // Per-category anti-spam cooldown timestamps (AudioContext time in seconds)
     this.lastPlayed = {
@@ -26,6 +21,7 @@ export class SoundEngine {
       jump: -10,
       footstep: -10,
       magnet: -10,
+      kiai: -10,
     };
 
     this.onVisibilityChange = () => {
@@ -356,8 +352,11 @@ export class SoundEngine {
       vol: 0.055 * atten,
     });
 
-    // 45% chance of an adorable tiny chibi "hya!" kiai chirp
-    if (Math.random() < 0.45) {
+    // 32% chance of tiny chibi chirp, or occasional spirited two-syllable KIAI! battle cry
+    const rVoice = Math.random();
+    if (rVoice < 0.18) {
+      this.playKiai(atten);
+    } else if (rVoice < 0.48) {
       const f0 = 640 + Math.random() * 190;
       this.synthChibiVoice(ctx, now + 0.008, {
         f0,
@@ -367,6 +366,70 @@ export class SoundEngine {
         vol: 0.11 * atten,
       });
     }
+  }
+
+  /**
+   * Occasional spirited two-syllable chibi karate "KI-YAAA!" / "HA-YAA!" battle cry.
+   */
+  playKiai(proximity = 1) {
+    const r = this.ready('kiai', 2.35);
+    if (!r) return;
+    const { ctx, now } = r;
+    const atten = Math.max(0.3, Math.min(1, proximity));
+
+    const pitchScale = 0.92 + Math.random() * 0.22;
+
+    // Breathy consonant onset ("k-" / "h-")
+    this.synthNoiseBurst(ctx, now, {
+      dur: 0.032,
+      freq: 2600 * pitchScale,
+      q: 1.8,
+      vol: 0.055 * atten,
+    });
+
+    // Syllable 1: crisp short "KI-" / "HA-"
+    this.synthChibiVoice(ctx, now + 0.006, {
+      f0: 660 * pitchScale,
+      f1: 860 * pitchScale,
+      dur: 0.052,
+      formant: 2150 * pitchScale,
+      q: 3.0,
+      vol: 0.13 * atten,
+    });
+
+    // Syllable 2: spirited arched "YAAA!" with subtle pitch swell and crisp cutoff
+    const t2 = now + 0.058;
+    const dur2 = 0.175 + Math.random() * 0.04;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(740 * pitchScale, t2);
+    osc.frequency.exponentialRampToValueAtTime(1020 * pitchScale, t2 + dur2 * 0.36);
+    osc.frequency.exponentialRampToValueAtTime(840 * pitchScale, t2 + dur2);
+
+    // Dual-stage soft formant shaping for adorable cute vocal tone
+    const formant1 = ctx.createBiquadFilter();
+    formant1.type = 'bandpass';
+    formant1.frequency.setValueAtTime(1750 * pitchScale, t2);
+    formant1.frequency.linearRampToValueAtTime(2200 * pitchScale, t2 + dur2 * 0.45);
+    formant1.Q.value = 3.2;
+
+    const warmth = ctx.createBiquadFilter();
+    warmth.type = 'lowpass';
+    warmth.frequency.value = 3400;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t2);
+    gain.gain.linearRampToValueAtTime(0.17 * atten, t2 + 0.018);
+    gain.gain.setValueAtTime(0.15 * atten, t2 + dur2 * 0.65);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t2 + dur2);
+
+    osc.connect(formant1);
+    formant1.connect(warmth);
+    warmth.connect(gain);
+    gain.connect(this.master);
+
+    osc.start(t2);
+    osc.stop(t2 + dur2 + 0.015);
   }
 
   playBlock(proximity = 1) {
