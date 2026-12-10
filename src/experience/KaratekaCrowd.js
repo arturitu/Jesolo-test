@@ -897,37 +897,45 @@ export class KaratekaCrowd {
       this.velZ[i] = 0;
     }
 
-    // Assign TWO exact symmetric 5-row blocks flanking the Grand Entrance (x = 0):
-    // Left wing on the Ferris-wheel green lawn (-12.6..-3.8) & Right wing on the South-Right lawn (+3.8..+12.6)
+    // Assign 3 symmetric 5-row blocks across the entire front:
+    // Left lawn (60), Center Grand Staircase (20 tiered on the steps!), and Right lawn (60)
     const rows = 5;
-    const halfCount = Math.floor(this.count / 2);
+    const stairCount = 20;
+    const wingCount = Math.floor((this.count - stairCount) / 2);
     const allByX = Array.from({ length: this.count }, (_, idx) => idx).sort(
       (a, b) => this.posX[a] - this.posX[b],
     );
-    const wings = [
-      { list: allByX.slice(0, halfCount), minX: -12.6, maxX: -3.8 },
-      { list: allByX.slice(halfCount), minX: 3.8, maxX: 12.6 },
+    const blocks = [
+      { list: allByX.slice(0, wingCount), minX: -12.6, maxX: -3.8, minZ: 10.25, maxZ: 14.05 },
+      {
+        list: allByX.slice(wingCount, wingCount + stairCount),
+        minX: -1.55,
+        maxX: 1.55,
+        minZ: 10.55,
+        maxZ: 13.45,
+      },
+      { list: allByX.slice(wingCount + stairCount), minX: 3.8, maxX: 12.6, minZ: 10.25, maxZ: 14.05 },
     ];
-    const minZ = 10.25;
-    const maxZ = 14.05;
 
-    for (const wing of wings) {
-      const cols = Math.ceil(wing.list.length / rows);
-      wing.list.sort((a, b) => this.posZ[a] - this.posZ[b]);
+    for (const block of blocks) {
+      const cols = Math.ceil(block.list.length / rows);
+      block.list.sort((a, b) => this.posZ[a] - this.posZ[b]);
       for (let r = 0; r < rows; r++) {
         const start = r * cols;
-        const end = Math.min(start + cols, wing.list.length);
-        const band = wing.list.slice(start, end);
+        const end = Math.min(start + cols, block.list.length);
+        const band = block.list.slice(start, end);
         band.sort((a, b) => this.posX[a] - this.posX[b]);
 
         const rowZ =
-          rows > 1 ? THREE.MathUtils.lerp(minZ, maxZ, r / (rows - 1)) : (minZ + maxZ) * 0.5;
+          rows > 1
+            ? THREE.MathUtils.lerp(block.minZ, block.maxZ, r / (rows - 1))
+            : (block.minZ + block.maxZ) * 0.5;
         for (let c = 0; c < band.length; c++) {
           const agentIdx = band[c];
           const colX =
             band.length > 1
-              ? THREE.MathUtils.lerp(wing.minX, wing.maxX, c / (band.length - 1))
-              : (wing.minX + wing.maxX) * 0.5;
+              ? THREE.MathUtils.lerp(block.minX, block.maxX, c / (band.length - 1))
+              : (block.minX + block.maxX) * 0.5;
           this.formTargetX[agentIdx] = colX;
           this.formTargetZ[agentIdx] = rowZ;
           this.formHeading[agentIdx] = 0.44; // Facing directly toward the viewer

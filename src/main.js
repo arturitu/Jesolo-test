@@ -66,8 +66,8 @@ const experience = new Experience(canvas, {
     victoryBannerTimeout = setTimeout(() => {
       victoryBand.classList.toggle('is-blue', isBlue);
       victoryTitle.classList.toggle('is-blue', isBlue);
-      victoryKicker.textContent = isBlue ? 'AO · VICTORY' : 'AKA · VICTORY';
-      victoryTitle.textContent = isBlue ? 'AO NO KACHI!' : 'AKA NO KACHI!';
+      victoryKicker.textContent = isBlue ? 'AO NO KACHI!' : 'AKA NO KACHI!';
+      victoryTitle.textContent = 'YOU WIN!';
       victoryOverlay.hidden = false;
     }, 950);
   },
