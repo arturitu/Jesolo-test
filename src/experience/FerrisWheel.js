@@ -8,7 +8,7 @@ import * as THREE from 'three';
 export class FerrisWheel {
   constructor() {
     this.group = new THREE.Group();
-    this.group.position.set(-7.2, 0, -0.5);
+    this.group.position.set(-8.1, 0, -0.5);
     this.group.rotation.y = 0.32;
 
     this.hubY = 3.35;

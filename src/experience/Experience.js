@@ -84,48 +84,27 @@ export class Experience {
     });
     this.scene.add(this.crowd.mesh);
 
-    // Clear 3D overhead pointer hovering over whichever karateka the camera is following
+    // Subtle minimal overhead marker tinted in the followed karateka's own team color (no extra color)
     this.beaconDisposables = [];
     this.followBeacon = new THREE.Group();
-    const coneGeo = new THREE.ConeGeometry(0.115, 0.22, 4);
+    const coneGeo = new THREE.ConeGeometry(0.062, 0.115, 4);
     coneGeo.rotateX(Math.PI);
-    const rimGeo = new THREE.ConeGeometry(0.138, 0.255, 4);
-    rimGeo.rotateX(Math.PI);
-    const gemGeo = new THREE.OctahedronGeometry(0.065, 0);
 
-    const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xffd53d,
-      emissive: 0xffb800,
-      emissiveIntensity: 0.45,
-      roughness: 0.35,
-      metalness: 0.15,
-    });
-    const inkOutlineMat = new THREE.MeshBasicMaterial({
-      color: 0x25222a,
-      side: THREE.BackSide,
-    });
-    const gemMat = new THREE.MeshStandardMaterial({
-      color: 0xfffdf7,
-      emissive: 0xfff3c4,
-      emissiveIntensity: 0.4,
-      roughness: 0.25,
+    this.followBeaconMat = new THREE.MeshStandardMaterial({
+      color: 0xe62028,
+      emissive: 0xe62028,
+      emissiveIntensity: 0.22,
+      roughness: 0.55,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.88,
     });
 
-    const arrow = new THREE.Mesh(coneGeo, goldMat);
-    const outline = new THREE.Mesh(rimGeo, inkOutlineMat);
-    const gem = new THREE.Mesh(gemGeo, gemMat);
-    gem.position.y = 0.17;
-    this.followBeacon.add(outline, arrow, gem);
+    const arrow = new THREE.Mesh(coneGeo, this.followBeaconMat);
+    this.followBeacon.add(arrow);
     this.followBeacon.visible = false;
     this.scene.add(this.followBeacon);
-    this.beaconDisposables.push(
-      coneGeo,
-      rimGeo,
-      gemGeo,
-      goldMat,
-      inkOutlineMat,
-      gemMat,
-    );
+    this.beaconDisposables.push(coneGeo, this.followBeaconMat);
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
 
@@ -581,13 +560,17 @@ export class Experience {
       this.crowd.getAgentPosition(this.followedIndex, this._followPos);
 
     if (showFollowBeacon) {
+      const isAo = this.crowd.teamArray[this.followedIndex] > 0.5;
+      const teamHex = isAo ? 0x246ef0 : 0xe62028;
+      this.followBeaconMat.color.setHex(teamHex);
+      this.followBeaconMat.emissive.setHex(teamHex);
       this.followBeacon.visible = true;
       this.followBeacon.position.set(
         this._followPos.x,
-        this._followPos.y + 0.96 + Math.sin(this.elapsed * 5.2) * 0.055,
+        this._followPos.y + 0.86 + Math.sin(this.elapsed * 4.5) * 0.035,
         this._followPos.z,
       );
-      this.followBeacon.rotation.y = this.elapsed * 2.4;
+      this.followBeacon.rotation.y = this.elapsed * 1.8;
 
       if (!this.isPanningCamera) {
         this.panTarget.set(

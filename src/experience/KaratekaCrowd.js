@@ -5,7 +5,7 @@ import { createKaratekaGeometry } from './KaratekaGeometry.js';
 const BOUNDS = { minX: -9.5, maxX: 10.6, minZ: -5.2, maxZ: 7.2 };
 
 // Pavilion origin in world space (matches PalazzoTurismo.js)
-const PX = 0.4;
+const PX = 0.2;
 const PZ = -0.8;
 
 // No isolated towers — clean open playable levels!
@@ -13,20 +13,20 @@ const TOWERS = [];
 
 // Clean, well-spaced combat territories across the 4 pavilion areas & open plazas
 const ZONES = [
-  // 1. Big central square arena + 3-sided enclosed stands
+  // 1. Big central square arena + bigger 3-sided enclosed stands
   { name: 'central-square', minX: PX - 1.9, maxX: PX + 1.9, minZ: PZ - 2.5, maxZ: PZ + 0.75 },
-  { name: 'left-stand', minX: PX - 3.55, maxX: PX - 2.35, minZ: PZ - 3.4, maxZ: PZ + 0.75 },
-  { name: 'back-stand', minX: PX - 2.8, maxX: PX + 2.8, minZ: PZ - 4.05, maxZ: PZ - 2.95 },
-  { name: 'right-stand', minX: PX + 2.35, maxX: PX + 3.55, minZ: PZ - 3.4, maxZ: PZ + 0.75 },
-  // 2. Front hall deck & wide entrance ramp
-  { name: 'front-hall', minX: PX - 2.8, maxX: PX + 2.8, minZ: PZ + 1.2, maxZ: PZ + 2.8 },
-  // 3. Right side hall roof
-  { name: 'right-hall', minX: PX + 4.1, maxX: PX + 6.2, minZ: PZ - 2.3, maxZ: PZ + 2.7 },
+  { name: 'left-stand', minX: PX - 4.35, maxX: PX - 2.4, minZ: PZ - 3.6, maxZ: PZ + 0.75 },
+  { name: 'back-stand', minX: PX - 3.2, maxX: PX + 3.2, minZ: PZ - 4.45, maxZ: PZ - 3.0 },
+  { name: 'right-stand', minX: PX + 2.4, maxX: PX + 4.35, minZ: PZ - 3.6, maxZ: PZ + 0.75 },
+  // 2. Front hall deck
+  { name: 'front-hall', minX: PX - 3.0, maxX: PX + 3.0, minZ: PZ + 1.2, maxZ: PZ + 2.8 },
+  // 3. Minimalist right side hall roof
+  { name: 'right-hall', minX: PX + 5.0, maxX: PX + 6.95, minZ: PZ - 2.3, maxZ: PZ + 2.7 },
   // 4. Open ground plazas & flat lawns (strictly in front/right of the left Ferris Wheel!)
-  { name: 'wheel-forecourt', minX: -8.8, maxX: -3.2, minZ: 2.8, maxZ: 6.8 },
-  { name: 'front-plaza', minX: -2.8, maxX: 1.6, minZ: 4.5, maxZ: 6.8 },
-  { name: 'front-right-lawn', minX: 2.0, maxX: 7.0, minZ: 3.4, maxZ: 6.8 },
-  { name: 'right-plaza', minX: 7.2, maxX: 10.3, minZ: -3.8, maxZ: 5.8 },
+  { name: 'wheel-forecourt', minX: -9.0, maxX: -3.2, minZ: 2.8, maxZ: 6.8 },
+  { name: 'front-plaza', minX: -2.8, maxX: 1.6, minZ: 5.0, maxZ: 6.8 },
+  { name: 'front-right-lawn', minX: 2.0, maxX: 7.4, minZ: 3.4, maxZ: 6.8 },
+  { name: 'right-plaza', minX: 7.7, maxX: 10.4, minZ: -3.8, maxZ: 5.8 },
 ];
 
 export const GRAB_LIFT_Y = 0.58;
@@ -35,7 +35,7 @@ export const GRAB_LIFT_Y = 0.58;
  * Keeps karatekas out from behind/under the left Ferris wheel (only playable in front/right of it!).
  */
 function isBlockedGround(x, z) {
-  if (x < -4.4 && z < 2.4) return true;
+  if (x < -5.1 && z < 2.4) return true;
   if (x < BOUNDS.minX || x > BOUNDS.maxX || z < BOUNDS.minZ || z > BOUNDS.maxZ) return true;
   return false;
 }
@@ -52,32 +52,44 @@ export function getSurfaceHeight(x, z) {
     return 1.66;
   }
 
-  // 2. 3-Sided Enclosed Stepped Stands (Left -X, Back -Z, Right +X) rising smoothly in 4 tiers (1.85..2.45)
-  if (lx >= -3.7 && lx <= 3.7 && lz >= -4.3 && lz <= 1.0) {
+  // 2. Bigger 3-Sided Enclosed Stepped Stands (5 wide tiers rising 1.89..2.85)
+  if (lx >= -4.6 && lx <= 4.6 && lz >= -4.7 && lz <= 1.0) {
     const outX = Math.max(0, Math.abs(lx) - 2.2);
     const outZ = Math.max(0, -2.8 - lz);
-    const outDist = Math.max(outX, outZ);
-    const tierIdx = Math.min(3, Math.floor(outDist / 0.375));
-    return 1.65 + (tierIdx + 1) * 0.2;
+    const tierX = Math.floor(outX / 0.48);
+    const tierZ = Math.floor(outZ / 0.38);
+    const tierIdx = Math.min(4, Math.max(tierX, tierZ));
+    return 1.65 + (tierIdx + 1) * 0.24;
   }
 
-  // 3. Right Side Hall roof (y = 1.50)
-  if (lx >= 3.84 && lx <= 6.44 && lz >= -2.6 && lz <= 3.0) {
-    return 1.5;
+  // 3. Minimalist Right Side Hall roof (y = 1.49)
+  if (lx >= 4.76 && lx <= 7.16 && lz >= -2.6 && lz <= 3.0) {
+    return 1.49;
   }
 
-  // 4. Front Hall flat deck (y = 0.96)
-  if (lx >= -3.1 && lx <= 3.1 && lz >= 1.0 && lz <= 3.0) {
-    return 0.96;
+  // 4. Front Hall flat deck (y = 1.43)
+  if (lx >= -3.4 && lx <= 3.4 && lz >= 1.0 && lz <= 3.0) {
+    return 1.43;
   }
 
-  // 5. Wide Smooth Entrance Ramp climbing cleanly from plaza (z=5.4, y=0) to front hall (z=3.0, y=0.95)
-  if (lx >= -2.0 && lx <= 0.8 && lz >= 3.0 && lz <= 5.4) {
-    const t = THREE.MathUtils.clamp((lz - 3.0) / 2.4, 0, 1);
-    return THREE.MathUtils.lerp(0.95, 0.0, t);
+  // 5. Entrance threshold landing outside pavilion doors (y = 0.62)
+  if (lx >= -2.0 && lx <= 0.8 && lz >= 3.0 && lz <= 3.64) {
+    return 0.62;
   }
 
-  // 6. Completely flat ground plaza & lawns
+  // 6. Left-to-right connecting ramp from entrance landing (lx=0.8, y=0.62) up to Right Hall (lx=4.76, y=1.45)
+  if (lx >= 0.8 && lx <= 4.76 && lz >= 3.0 && lz <= 3.88) {
+    const t = THREE.MathUtils.clamp((lx - 0.8) / 3.96, 0, 1);
+    return THREE.MathUtils.lerp(0.62, 1.45, t);
+  }
+
+  // 7. Wide Smooth Entrance Ramp climbing cleanly from plaza (z=5.8, y=0) to entrance landing (z=3.64, y=0.62)
+  if (lx >= -2.0 && lx <= 0.8 && lz >= 3.64 && lz <= 5.8) {
+    const t = THREE.MathUtils.clamp((lz - 3.64) / 2.16, 0, 1);
+    return THREE.MathUtils.lerp(0.62, 0.0, t);
+  }
+
+  // 8. Completely flat ground plaza & lawns
   return 0.0;
 }
 
@@ -367,8 +379,8 @@ export class KaratekaCrowd {
             (abs(aPartId - 4.5) < 0.12) ||
             (abs(aPartId - 5.5) < 0.12);
           if (isTeamPart) {
-            vec3 akaRed = vec3(0.88, 0.19, 0.22);
-            vec3 aoBlue = vec3(0.15, 0.43, 0.90);
+            vec3 akaRed = vec3(0.86, 0.02, 0.03);
+            vec3 aoBlue = vec3(0.08, 0.36, 0.92);
             vec3 baseTeam = mix(akaRed, aoBlue, aLook.x);
             float press = clamp(aLook.y, 0.0, 1.0);
             float warn = smoothstep(0.22, 1.0, press);
@@ -817,9 +829,9 @@ export class KaratekaCrowd {
     let clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.25, BOUNDS.maxX - 0.25);
     let clampedZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.25, BOUNDS.maxZ - 0.25);
     // Keep dropped karatekas strictly in front/right of the Ferris wheel (never behind/under it)!
-    if (clampedX < -4.4 && clampedZ < 2.4) {
-      if (-4.4 - clampedX < 2.4 - clampedZ) {
-        clampedX = -4.4;
+    if (clampedX < -5.1 && clampedZ < 2.4) {
+      if (-5.1 - clampedX < 2.4 - clampedZ) {
+        clampedX = -5.1;
       } else {
         clampedZ = 2.4;
       }
