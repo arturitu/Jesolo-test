@@ -84,27 +84,22 @@ export class Experience {
     });
     this.scene.add(this.crowd.mesh);
 
-    // Subtle minimal overhead marker tinted in the followed karateka's own team color (no extra color)
+    // Subtle floor ring right under the followed karateka tinted in their exact team color
     this.beaconDisposables = [];
-    this.followBeacon = new THREE.Group();
-    const coneGeo = new THREE.ConeGeometry(0.062, 0.115, 4);
-    coneGeo.rotateX(Math.PI);
+    const ringGeo = new THREE.RingGeometry(0.22, 0.31, 32);
+    ringGeo.rotateX(-Math.PI * 0.5);
 
-    this.followBeaconMat = new THREE.MeshStandardMaterial({
+    this.followBeaconMat = new THREE.MeshBasicMaterial({
       color: 0xe62028,
-      emissive: 0xe62028,
-      emissiveIntensity: 0.22,
-      roughness: 0.55,
-      metalness: 0.0,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.78,
+      depthWrite: false,
     });
 
-    const arrow = new THREE.Mesh(coneGeo, this.followBeaconMat);
-    this.followBeacon.add(arrow);
+    this.followBeacon = new THREE.Mesh(ringGeo, this.followBeaconMat);
     this.followBeacon.visible = false;
     this.scene.add(this.followBeacon);
-    this.beaconDisposables.push(coneGeo, this.followBeaconMat);
+    this.beaconDisposables.push(ringGeo, this.followBeaconMat);
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
 
@@ -563,14 +558,14 @@ export class Experience {
       const isAo = this.crowd.teamArray[this.followedIndex] > 0.5;
       const teamHex = isAo ? 0x246ef0 : 0xe62028;
       this.followBeaconMat.color.setHex(teamHex);
-      this.followBeaconMat.emissive.setHex(teamHex);
       this.followBeacon.visible = true;
       this.followBeacon.position.set(
         this._followPos.x,
-        this._followPos.y + 0.86 + Math.sin(this.elapsed * 4.5) * 0.035,
+        this._followPos.y + 0.035,
         this._followPos.z,
       );
-      this.followBeacon.rotation.y = this.elapsed * 1.8;
+      const pulse = 1 + Math.sin(this.elapsed * 5.0) * 0.05;
+      this.followBeacon.scale.setScalar(pulse);
 
       if (!this.isPanningCamera) {
         this.panTarget.set(
