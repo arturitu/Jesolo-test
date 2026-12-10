@@ -539,3 +539,91 @@ body {
     transform: translateY(0);
   }
 }
+
+/* Positive GTA-style Karate Victory Banner (AKA / AO NO KACHI!) */
+.victory-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.1rem;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(255, 253, 245, 0.14) 0%,
+    rgba(255, 226, 150, 0.08) 45%,
+    rgba(16, 26, 46, 0.28) 100%
+  );
+  animation: bustedFadeIn 0.45s ease forwards;
+}
+
+.victory-overlay[hidden] {
+  display: none;
+}
+
+.victory-band {
+  width: 100%;
+  padding: 1.45rem 1.2rem 1.65rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 252, 244, 0.86) 0%,
+    rgba(255, 248, 232, 0.94) 50%,
+    rgba(255, 252, 244, 0.86) 100%
+  );
+  border-top: 3px solid var(--aka-red);
+  border-bottom: 3px solid var(--aka-red);
+  box-shadow: 0 18px 42px rgba(24, 34, 52, 0.24);
+  backdrop-filter: blur(5px);
+  animation: bustedBandIn 0.42s cubic-bezier(0.18, 0.9, 0.26, 1) forwards;
+}
+
+.victory-band.is-blue {
+  border-top-color: var(--ao-blue);
+  border-bottom-color: var(--ao-blue);
+}
+
+.victory-kicker {
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: var(--ink);
+  opacity: 0.72;
+  text-transform: uppercase;
+}
+
+.victory-title {
+  font-size: clamp(3.3rem, 15.5vw, 6.2rem);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: 0.05em;
+  color: var(--aka-red);
+  -webkit-text-stroke: 3.5px var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0 6px 0 var(--ink),
+    0 12px 26px rgba(178, 28, 39, 0.26);
+  animation: bustedTitleSlam 0.5s cubic-bezier(0.16, 0.92, 0.24, 1) forwards;
+  white-space: nowrap;
+}
+
+.victory-title.is-blue {
+  color: var(--ao-blue);
+  text-shadow:
+    0 6px 0 var(--ink),
+    0 12px 26px rgba(21, 79, 179, 0.26);
+}
+
+.victory-sub {
+  margin-top: 0.25rem;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--ink);
+  text-transform: uppercase;
+}

@@ -90,8 +90,8 @@ export class Experience {
         this.introZoomOutTimer = 0;
         this.diorama.setMagnetIndicator(false);
         const isPortrait = this.camera.aspect < 1;
-        this.panTarget.set(4.0, 0.85, 12.2);
-        this.zoomTarget = isPortrait ? 44.0 : 35.0;
+        this.panTarget.set(0.0, 0.85, 11.8);
+        this.zoomTarget = isPortrait ? 52.0 : 40.0;
         this.preGrabZoom = this.zoomTarget;
       },
       onVictoryTada: (isBlue, isEncore) => {

@@ -897,37 +897,45 @@ export class KaratekaCrowd {
       this.velZ[i] = 0;
     }
 
-    // Assign 5 rows x 20 columns in front Piazza Brescia sorted by (Z, X) so nobody crosses paths!
+    // Assign TWO exact symmetric 5-row blocks flanking the Grand Entrance (x = 0):
+    // Left wing on the Ferris-wheel green lawn (-12.6..-3.8) & Right wing on the South-Right lawn (+3.8..+12.6)
     const rows = 5;
-    const cols = Math.ceil(this.count / rows);
-    const minX = -3.0;
-    const maxX = 12.5;
-    const minZ = 10.6;
-    const maxZ = 14.4;
+    const halfCount = Math.floor(this.count / 2);
+    const allByX = Array.from({ length: this.count }, (_, idx) => idx).sort(
+      (a, b) => this.posX[a] - this.posX[b],
+    );
+    const wings = [
+      { list: allByX.slice(0, halfCount), minX: -12.6, maxX: -3.8 },
+      { list: allByX.slice(halfCount), minX: 3.8, maxX: 12.6 },
+    ];
+    const minZ = 10.25;
+    const maxZ = 14.05;
 
-    const indices = Array.from({ length: this.count }, (_, idx) => idx);
-    indices.sort((a, b) => this.posZ[a] - this.posZ[b]);
+    for (const wing of wings) {
+      const cols = Math.ceil(wing.list.length / rows);
+      wing.list.sort((a, b) => this.posZ[a] - this.posZ[b]);
+      for (let r = 0; r < rows; r++) {
+        const start = r * cols;
+        const end = Math.min(start + cols, wing.list.length);
+        const band = wing.list.slice(start, end);
+        band.sort((a, b) => this.posX[a] - this.posX[b]);
 
-    for (let r = 0; r < rows; r++) {
-      const start = r * cols;
-      const end = Math.min(start + cols, this.count);
-      const band = indices.slice(start, end);
-      band.sort((a, b) => this.posX[a] - this.posX[b]);
+        const rowZ =
+          rows > 1 ? THREE.MathUtils.lerp(minZ, maxZ, r / (rows - 1)) : (minZ + maxZ) * 0.5;
+        for (let c = 0; c < band.length; c++) {
+          const agentIdx = band[c];
+          const colX =
+            band.length > 1
+              ? THREE.MathUtils.lerp(wing.minX, wing.maxX, c / (band.length - 1))
+              : (wing.minX + wing.maxX) * 0.5;
+          this.formTargetX[agentIdx] = colX;
+          this.formTargetZ[agentIdx] = rowZ;
+          this.formHeading[agentIdx] = 0.44; // Facing directly toward the viewer
 
-      const rowZ = rows > 1 ? THREE.MathUtils.lerp(minZ, maxZ, r / (rows - 1)) : (minZ + maxZ) * 0.5;
-      for (let c = 0; c < band.length; c++) {
-        const agentIdx = band[c];
-        const colX =
-          band.length > 1
-            ? THREE.MathUtils.lerp(minX, maxX, c / (band.length - 1))
-            : 0;
-        this.formTargetX[agentIdx] = colX;
-        this.formTargetZ[agentIdx] = rowZ;
-        this.formHeading[agentIdx] = 0.44; // Facing directly toward the viewer
-
-        // Give elevated rooftop/tower fighters a graceful leap down into formation!
-        if (this.posY[agentIdx] > 0.45) {
-          this.hopVel[agentIdx] = 2.5 + Math.random() * 0.8;
+          // Give elevated rooftop/tower fighters a graceful leap down into formation!
+          if (this.posY[agentIdx] > 0.45) {
+            this.hopVel[agentIdx] = 2.5 + Math.random() * 0.8;
+          }
         }
       }
     }
