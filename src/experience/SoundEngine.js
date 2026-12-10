@@ -352,84 +352,120 @@ export class SoundEngine {
       vol: 0.055 * atten,
     });
 
-    // 32% chance of tiny chibi chirp, or occasional spirited two-syllable KIAI! battle cry
+    // Spirited chibi KIAI! is the signature sound of Kumite attacks — constantly present during combat!
     const rVoice = Math.random();
-    if (rVoice < 0.18) {
+    if (rVoice < 0.68) {
       this.playKiai(atten);
-    } else if (rVoice < 0.48) {
-      const f0 = 640 + Math.random() * 190;
+    } else {
+      const f0 = 660 + Math.random() * 190;
       this.synthChibiVoice(ctx, now + 0.008, {
         f0,
-        f1: f0 * 1.28,
-        dur: 0.075,
-        formant: 1850 + Math.random() * 350,
-        vol: 0.11 * atten,
+        f1: f0 * 1.32,
+        dur: 0.1,
+        formant: 1900 + Math.random() * 350,
+        vol: 0.12 * atten,
       });
     }
   }
 
   /**
-   * Occasional spirited two-syllable chibi karate "KI-YAAA!" / "HA-YAA!" battle cry.
+   * Energetic, elongated chibi karate KIAI! ("KI-YAAAA!", "HA-YAAA!", "EI-YAAA!")
+   * with dual-formant vocal shaping, subtle vibrato, and 3 natural Kumite variations.
    */
   playKiai(proximity = 1) {
-    const r = this.ready('kiai', 2.35);
+    const r = this.ready('kiai', 0.42);
     if (!r) return;
     const { ctx, now } = r;
-    const atten = Math.max(0.3, Math.min(1, proximity));
+    const atten = Math.max(0.32, Math.min(1, proximity));
 
-    const pitchScale = 0.92 + Math.random() * 0.22;
+    const variant = Math.floor(Math.random() * 3);
+    const pitchScale = 0.88 + Math.random() * 0.28;
 
-    // Breathy consonant onset ("k-" / "h-")
+    // 1. Energetic breathy consonant attack ("K-" / "H-" / "E-")
     this.synthNoiseBurst(ctx, now, {
-      dur: 0.032,
-      freq: 2600 * pitchScale,
-      q: 1.8,
-      vol: 0.055 * atten,
+      dur: 0.042,
+      freq: (variant === 0 ? 2900 : 2300) * pitchScale,
+      q: 1.7,
+      vol: 0.075 * atten,
     });
 
-    // Syllable 1: crisp short "KI-" / "HA-"
-    this.synthChibiVoice(ctx, now + 0.006, {
-      f0: 660 * pitchScale,
-      f1: 860 * pitchScale,
-      dur: 0.052,
-      formant: 2150 * pitchScale,
-      q: 3.0,
-      vol: 0.13 * atten,
+    // 2. Short punchy lead-in syllable ("KI-" / "HA-" / "EI-")
+    const leadDur = 0.055;
+    this.synthChibiVoice(ctx, now + 0.005, {
+      f0: (variant === 2 ? 780 : 650) * pitchScale,
+      f1: (variant === 2 ? 960 : 880) * pitchScale,
+      dur: leadDur,
+      formant: (variant === 1 ? 1850 : 2250) * pitchScale,
+      q: 2.8,
+      vol: 0.145 * atten,
     });
 
-    // Syllable 2: spirited arched "YAAA!" with subtle pitch swell and crisp cutoff
-    const t2 = now + 0.058;
-    const dur2 = 0.175 + Math.random() * 0.04;
+    // 3. Elongated, fiery sustained shout ("YAAAAAAA!") with vibrato + dual vowel formants
+    const t2 = now + leadDur;
+    const dur2 = 0.28 + Math.random() * 0.09; // 280–370ms elongated battle cry!
+    const baseF = (variant === 0 ? 790 : variant === 1 ? 720 : 840) * pitchScale;
+    const peakF = baseF * (variant === 1 ? 1.38 : 1.32);
+    const tailF = baseF * 1.06;
+
+    // Main vocal sawtooth + warm sub-triangle body
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(740 * pitchScale, t2);
-    osc.frequency.exponentialRampToValueAtTime(1020 * pitchScale, t2 + dur2 * 0.36);
-    osc.frequency.exponentialRampToValueAtTime(840 * pitchScale, t2 + dur2);
+    osc.frequency.setValueAtTime(baseF, t2);
+    osc.frequency.exponentialRampToValueAtTime(peakF, t2 + dur2 * 0.28);
+    osc.frequency.setValueAtTime(peakF * 0.98, t2 + dur2 * 0.68);
+    osc.frequency.exponentialRampToValueAtTime(tailF, t2 + dur2);
 
-    // Dual-stage soft formant shaping for adorable cute vocal tone
-    const formant1 = ctx.createBiquadFilter();
-    formant1.type = 'bandpass';
-    formant1.frequency.setValueAtTime(1750 * pitchScale, t2);
-    formant1.frequency.linearRampToValueAtTime(2200 * pitchScale, t2 + dur2 * 0.45);
-    formant1.Q.value = 3.2;
+    const sub = ctx.createOscillator();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(baseF * 0.5, t2);
+    sub.frequency.exponentialRampToValueAtTime(peakF * 0.5, t2 + dur2 * 0.28);
+    sub.frequency.exponentialRampToValueAtTime(tailF * 0.5, t2 + dur2);
 
-    const warmth = ctx.createBiquadFilter();
-    warmth.type = 'lowpass';
-    warmth.frequency.value = 3400;
+    // Subtle energetic vibrato on the sustained shout
+    const vib = ctx.createOscillator();
+    vib.type = 'sine';
+    vib.frequency.value = 17 + Math.random() * 4;
+    const vibGain = ctx.createGain();
+    vibGain.gain.value = baseF * 0.022;
+    vib.connect(vibGain);
+    vibGain.connect(osc.frequency);
 
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, t2);
-    gain.gain.linearRampToValueAtTime(0.17 * atten, t2 + 0.018);
-    gain.gain.setValueAtTime(0.15 * atten, t2 + dur2 * 0.65);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t2 + dur2);
+    // Dual parallel vowel formant filters (open "Aaaa" energy!)
+    const f1 = ctx.createBiquadFilter();
+    f1.type = 'bandpass';
+    f1.frequency.setValueAtTime(980 * pitchScale, t2);
+    f1.frequency.linearRampToValueAtTime(1180 * pitchScale, t2 + dur2 * 0.4);
+    f1.Q.value = 2.6;
 
-    osc.connect(formant1);
-    formant1.connect(warmth);
-    warmth.connect(gain);
-    gain.connect(this.master);
+    const f2 = ctx.createBiquadFilter();
+    f2.type = 'bandpass';
+    f2.frequency.setValueAtTime(1950 * pitchScale, t2);
+    f2.frequency.linearRampToValueAtTime(2400 * pitchScale, t2 + dur2 * 0.35);
+    f2.Q.value = 3.0;
+
+    const subGain = ctx.createGain();
+    subGain.gain.value = 0.28;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t2);
+    env.gain.linearRampToValueAtTime(0.22 * atten, t2 + 0.022);
+    env.gain.setValueAtTime(0.2 * atten, t2 + dur2 * 0.72);
+    env.gain.exponentialRampToValueAtTime(0.0001, t2 + dur2);
+
+    osc.connect(f1);
+    osc.connect(f2);
+    sub.connect(subGain);
+    subGain.connect(f1);
+    f1.connect(env);
+    f2.connect(env);
+    env.connect(this.master);
 
     osc.start(t2);
-    osc.stop(t2 + dur2 + 0.015);
+    sub.start(t2);
+    vib.start(t2);
+    osc.stop(t2 + dur2 + 0.02);
+    sub.stop(t2 + dur2 + 0.02);
+    vib.stop(t2 + dur2 + 0.02);
   }
 
   playBlock(proximity = 1) {
@@ -454,6 +490,11 @@ export class SoundEngine {
     g.connect(this.master);
     osc.start(now);
     osc.stop(now + 0.058);
+
+    // Attackers also shout KIAI! on blocked strikes
+    if (Math.random() < 0.4) {
+      this.playKiai(atten);
+    }
   }
 
   playHurt(proximity = 1) {
