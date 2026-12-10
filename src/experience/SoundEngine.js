@@ -369,103 +369,115 @@ export class SoundEngine {
   }
 
   /**
-   * Energetic, elongated chibi karate KIAI! ("KI-YAAAA!", "HA-YAAA!", "EI-YAAA!")
-   * with dual-formant vocal shaping, subtle vibrato, and 3 natural Kumite variations.
+   * Cute/cartoon karate KIAI! ("KI-YAAA!", "HA-YAAA!", "EI-YAAA!") using real
+   * Klatt-style 3-formant parallel vowel-glide synthesis (/i/ -> /a/ and /e/ -> /a/)
+   * at a natural chibi voice fundamental (265–345 Hz) + breathy martial-arts exhale.
    */
   playKiai(proximity = 1) {
-    const r = this.ready('kiai', 0.42);
+    const r = this.ready('kiai', 0.48);
     if (!r) return;
     const { ctx, now } = r;
     const atten = Math.max(0.32, Math.min(1, proximity));
 
-    const variant = Math.floor(Math.random() * 3);
-    const pitchScale = 0.88 + Math.random() * 0.28;
+    const variant = Math.floor(Math.random() * 3); // 0: KI-YAAA, 1: HA-YAAA, 2: EI-YAAA
+    const voiceScale = 0.92 + Math.random() * 0.22; // cute kid/chibi vocal tract scale
+    const f0Base = (275 + Math.random() * 60) * (variant === 1 ? 0.94 : 1.0);
+    const totalDur = 0.29 + Math.random() * 0.08;
 
-    // 1. Energetic breathy consonant attack ("K-" / "H-" / "E-")
-    this.synthNoiseBurst(ctx, now, {
-      dur: 0.042,
-      freq: (variant === 0 ? 2900 : 2300) * pitchScale,
-      q: 1.7,
-      vol: 0.075 * atten,
-    });
+    // 1. Crisp consonant onset ("K-" plosive burst or "H-" breathy exhale)
+    if (variant === 0) {
+      this.synthNoiseBurst(ctx, now, {
+        dur: 0.026,
+        freq: 2900,
+        q: 2.2,
+        vol: 0.11 * atten,
+      });
+    } else if (variant === 1) {
+      this.synthNoiseBurst(ctx, now, {
+        dur: 0.055,
+        freq: 1650,
+        q: 1.1,
+        vol: 0.1 * atten,
+      });
+    }
 
-    // 2. Short punchy lead-in syllable ("KI-" / "HA-" / "EI-")
-    const leadDur = 0.055;
-    this.synthChibiVoice(ctx, now + 0.005, {
-      f0: (variant === 2 ? 780 : 650) * pitchScale,
-      f1: (variant === 2 ? 960 : 880) * pitchScale,
-      dur: leadDur,
-      formant: (variant === 1 ? 1850 : 2250) * pitchScale,
-      q: 2.8,
-      vol: 0.145 * atten,
-    });
+    const tStart = now + (variant === 0 ? 0.016 : 0.008);
+    const tGlideStart = tStart + (variant === 1 ? 0.03 : 0.065);
+    const tVowelOpen = tGlideStart + 0.055;
+    const tEnd = tStart + totalDur;
 
-    // 3. Elongated, fiery sustained shout ("YAAAAAAA!") with vibrato + dual vowel formants
-    const t2 = now + leadDur;
-    const dur2 = 0.28 + Math.random() * 0.09; // 280–370ms elongated battle cry!
-    const baseF = (variant === 0 ? 790 : variant === 1 ? 720 : 840) * pitchScale;
-    const peakF = baseF * (variant === 1 ? 1.38 : 1.32);
-    const tailF = baseF * 1.06;
+    // 2. Glottal voice source (softly tilted sawtooth at natural chibi F0 = 265–345 Hz)
+    const glottis = ctx.createOscillator();
+    glottis.type = 'sawtooth';
+    glottis.frequency.setValueAtTime(f0Base * 0.96, tStart);
+    glottis.frequency.exponentialRampToValueAtTime(f0Base * 1.16, tVowelOpen);
+    glottis.frequency.setValueAtTime(f0Base * 1.13, tEnd - 0.075);
+    glottis.frequency.exponentialRampToValueAtTime(f0Base * 0.84, tEnd);
 
-    // Main vocal sawtooth + warm sub-triangle body
-    const osc = ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(baseF, t2);
-    osc.frequency.exponentialRampToValueAtTime(peakF, t2 + dur2 * 0.28);
-    osc.frequency.setValueAtTime(peakF * 0.98, t2 + dur2 * 0.68);
-    osc.frequency.exponentialRampToValueAtTime(tailF, t2 + dur2);
+    // Glottal spectral tilt (removes harsh synth buzz so it sounds like a real voice!)
+    const tilt = ctx.createBiquadFilter();
+    tilt.type = 'lowpass';
+    tilt.frequency.value = 1800;
+    tilt.Q.value = 0.7;
 
-    const sub = ctx.createOscillator();
-    sub.type = 'triangle';
-    sub.frequency.setValueAtTime(baseF * 0.5, t2);
-    sub.frequency.exponentialRampToValueAtTime(peakF * 0.5, t2 + dur2 * 0.28);
-    sub.frequency.exponentialRampToValueAtTime(tailF * 0.5, t2 + dur2);
+    // Breathy karate shout air mixed into the vocal tract
+    const breathSrc = ctx.createBufferSource();
+    breathSrc.buffer = this.noiseBuffer;
+    breathSrc.loop = true;
+    const breathGain = ctx.createGain();
+    breathGain.gain.setValueAtTime(0.24, tStart);
+    breathGain.gain.exponentialRampToValueAtTime(0.08, tEnd);
 
-    // Subtle energetic vibrato on the sustained shout
-    const vib = ctx.createOscillator();
-    vib.type = 'sine';
-    vib.frequency.value = 17 + Math.random() * 4;
-    const vibGain = ctx.createGain();
-    vibGain.gain.value = baseF * 0.022;
-    vib.connect(vibGain);
-    vibGain.connect(osc.frequency);
+    const tractInput = ctx.createGain();
+    tractInput.gain.value = 1.0;
 
-    // Dual parallel vowel formant filters (open "Aaaa" energy!)
-    const f1 = ctx.createBiquadFilter();
-    f1.type = 'bandpass';
-    f1.frequency.setValueAtTime(980 * pitchScale, t2);
-    f1.frequency.linearRampToValueAtTime(1180 * pitchScale, t2 + dur2 * 0.4);
-    f1.Q.value = 2.6;
+    glottis.connect(tilt);
+    tilt.connect(tractInput);
+    breathSrc.connect(breathGain);
+    breathGain.connect(tractInput);
 
-    const f2 = ctx.createBiquadFilter();
-    f2.type = 'bandpass';
-    f2.frequency.setValueAtTime(1950 * pitchScale, t2);
-    f2.frequency.linearRampToValueAtTime(2400 * pitchScale, t2 + dur2 * 0.35);
-    f2.Q.value = 3.0;
+    // 3. Three parallel Klatt vowel formants: glide from /i/ or /e/ -> open /a/ ("YAAAA!")
+    const startF1 = (variant === 0 ? 400 : variant === 2 ? 560 : 780) * voiceScale;
+    const startF2 = (variant === 0 ? 2450 : variant === 2 ? 2150 : 1750) * voiceScale;
+    const openF1 = 960 * voiceScale;
+    const openF2 = 1520 * voiceScale;
+    const openF3 = 2850 * voiceScale;
 
-    const subGain = ctx.createGain();
-    subGain.gain.value = 0.28;
+    const formants = [
+      { fStart: startF1, fOpen: openF1, q: 4.8, gain: 1.05 },
+      { fStart: startF2, fOpen: openF2, q: 6.2, gain: 0.72 },
+      { fStart: openF3 * 1.05, fOpen: openF3, q: 7.5, gain: 0.28 },
+    ];
 
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, t2);
-    env.gain.linearRampToValueAtTime(0.22 * atten, t2 + 0.022);
-    env.gain.setValueAtTime(0.2 * atten, t2 + dur2 * 0.72);
-    env.gain.exponentialRampToValueAtTime(0.0001, t2 + dur2);
+    const voiceEnv = ctx.createGain();
+    voiceEnv.gain.setValueAtTime(0.0001, tStart);
+    voiceEnv.gain.linearRampToValueAtTime(0.36 * atten, tStart + 0.02);
+    voiceEnv.gain.setValueAtTime(0.33 * atten, tEnd - 0.055);
+    voiceEnv.gain.exponentialRampToValueAtTime(0.0001, tEnd);
 
-    osc.connect(f1);
-    osc.connect(f2);
-    sub.connect(subGain);
-    subGain.connect(f1);
-    f1.connect(env);
-    f2.connect(env);
-    env.connect(this.master);
+    for (const fm of formants) {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = fm.q;
+      bp.frequency.setValueAtTime(fm.fStart, tStart);
+      bp.frequency.setValueAtTime(fm.fStart, tGlideStart);
+      bp.frequency.exponentialRampToValueAtTime(fm.fOpen, tVowelOpen);
+      bp.frequency.setValueAtTime(fm.fOpen, tEnd);
 
-    osc.start(t2);
-    sub.start(t2);
-    vib.start(t2);
-    osc.stop(t2 + dur2 + 0.02);
-    sub.stop(t2 + dur2 + 0.02);
-    vib.stop(t2 + dur2 + 0.02);
+      const fg = ctx.createGain();
+      fg.gain.value = fm.gain;
+
+      tractInput.connect(bp);
+      bp.connect(fg);
+      fg.connect(voiceEnv);
+    }
+
+    voiceEnv.connect(this.master);
+
+    glottis.start(tStart);
+    breathSrc.start(tStart, Math.random() * 0.1);
+    glottis.stop(tEnd + 0.02);
+    breathSrc.stop(tEnd + 0.02);
   }
 
   playBlock(proximity = 1) {
