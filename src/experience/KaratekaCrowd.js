@@ -33,7 +33,6 @@ const ZONES = [
   { name: 'south-left-lawn', minX: -13.2, maxX: -4.2, minZ: 10.0, maxZ: 13.8 },
   { name: 'east-lawn-south', minX: 13.8, maxX: 17.2, minZ: -2.0, maxZ: 2.2 },
   { name: 'east-lawn-north', minX: 13.8, maxX: 17.2, minZ: -12.6, maxZ: -2.5 },
-  { name: 'west-courtyard', minX: -14.8, maxX: -12.6, minZ: -6.0, maxZ: 3.5 },
 ];
 
 export const GRAB_LIFT_Y = 0.62;
@@ -42,12 +41,64 @@ export const GRAB_LIFT_Y = 0.62;
 export const MAGNET_CAPTAIN_MODE = true;
 
 /**
- * Keeps karatekas out of the relocated Ferris wheel base pad (-16.2, 12.2) and within the 36x36 playable board.
+ * Keeps karatekas strictly in camera-visible playable areas (eliminating all blind spots behind the Palazzo,
+ * the front moat trench, and the relocated Ferris wheel base pad).
  */
 function isBlockedGround(x, z) {
-  if (x < -13.7 && z > 10.6 && z < 14.0) return true;
   if (x < BOUNDS.minX || x > BOUNDS.maxX || z < BOUNDS.minZ || z > BOUNDS.maxZ) return true;
+  // 1. Relocated Ferris wheel base pad (-16.2, 12.2)
+  if (x < -13.7 && z > 10.6 && z < 14.0) return true;
+  // 2. Entire West ground strip & NW pocket hidden behind the West Wing & Tropicarium from FIXED_VIEW_DIR
+  if (x < -11.8 && z < 8.4) return true;
+  // 3. North-West & North-East ground pockets hidden behind the West/East/North Wings
+  if (z < -8.2 && (x < -6.2 || (x > 6.2 && x < 13.2))) return true;
+  // 4. Narrow recessed front moat trench hidden behind the elevated side bridges
+  if (Math.abs(x) > 2.05 && Math.abs(x) < 7.2 && z > 8.2 && z < 8.95) return true;
   return false;
+}
+
+/**
+ * Clamps a target (x, z) out of any blocked / camera-occluded region cleanly.
+ */
+function clampToPlayable(worldX, worldZ) {
+  let cx = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.3, BOUNDS.maxX - 0.3);
+  let cz = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.3, BOUNDS.maxZ - 0.3);
+  // 1. Ferris wheel base pad
+  if (cx < -13.7 && cz > 10.6 && cz < 14.0) {
+    cx = -13.7;
+  }
+  // 2. West hidden ground strip behind West Wing & Tropicarium
+  if (cx < -11.8 && cz < 8.4) {
+    if (-11.8 - cx < 8.4 - cz) {
+      cx = -11.8;
+    } else {
+      cz = 8.4;
+    }
+  }
+  // 3. North-West & North-East hidden ground pockets behind wings
+  if (cz < -8.2 && cx < -6.2) {
+    if (-6.2 - cx < -8.2 - cz) {
+      cx = -6.2;
+    } else {
+      cz = -8.2;
+    }
+  } else if (cz < -8.2 && cx > 6.2 && cx < 13.2) {
+    const dLeft = cx - 6.2;
+    const dRight = 13.2 - cx;
+    const dSouth = -8.2 - cz;
+    if (dRight <= dLeft && dRight <= dSouth) {
+      cx = 13.2;
+    } else if (dLeft <= dSouth) {
+      cx = 6.2;
+    } else {
+      cz = -8.2;
+    }
+  }
+  // 4. Recessed front moat trench behind elevated side bridges
+  if (Math.abs(cx) > 2.05 && Math.abs(cx) < 7.2 && cz > 8.2 && cz < 8.95) {
+    cz = cz < 8.58 ? 8.18 : 8.98;
+  }
+  return { x: cx, z: cz };
 }
 
 /**
@@ -968,12 +1019,7 @@ export class KaratekaCrowd {
     if (this.grabbedIndex < 0) return { x: 0, y: 0, z: 0, onWheel: false };
 
     this.grabHoverCabin = -1;
-    let clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.25, BOUNDS.maxX - 0.25);
-    let clampedZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.25, BOUNDS.maxZ - 0.25);
-    // Keep dropped karatekas out of the relocated Ferris wheel base pad (-16.2, 12.2)
-    if (clampedX < -13.7 && clampedZ > 10.6 && clampedZ < 14.0) {
-      clampedX = -13.7;
-    }
+    const { x: clampedX, z: clampedZ } = clampToPlayable(worldX, worldZ);
     const surfaceY = getSurfaceHeight(clampedX, clampedZ);
 
     this.grabTargetX = clampedX;
@@ -1206,11 +1252,7 @@ export class KaratekaCrowd {
     const wasActive = this.magnetActive;
     this.magnetActive = active;
     if (active) {
-      let cx = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.3, BOUNDS.maxX - 0.3);
-      let cz = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.3, BOUNDS.maxZ - 0.3);
-      if (cx < -13.7 && cz > 10.6 && cz < 14.0) {
-        cx = -13.7;
-      }
+      const { x: cx, z: cz } = clampToPlayable(worldX, worldZ);
       this.magnetPos.set(cx, cz);
       return { x: cx, y: getSurfaceHeight(cx, cz), z: cz };
     }
