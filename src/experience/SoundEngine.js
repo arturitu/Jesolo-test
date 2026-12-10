@@ -369,124 +369,110 @@ export class SoundEngine {
   }
 
   /**
-   * Cute, fluty-cartoonish karate KIAI! ending clearly on a bright open "AAA!"
-   * ("HA-YAAA!", "KI-YAAA!", "E-YAAA!") using warm triangle+sawtooth blend & open /a/ formants.
+   * Pure fluty-cartoon chibi karate KIAI! ("YA-HAAA!", "HI-YAAA!")
+   * Uses clean sine+triangle flute-like harmonics (zero harsh sawtooth buzz)
+   * with an energetic upward scoop into a warm open "AAA!" sustain.
    */
   playKiai(proximity = 1) {
-    const r = this.ready('kiai', 0.48);
+    const r = this.ready('kiai', 0.52);
     if (!r) return;
     const { ctx, now } = r;
     const atten = Math.max(0.32, Math.min(1, proximity));
 
-    const variant = Math.floor(Math.random() * 3); // 0: KI-YAAA, 1: HA-YAAA, 2: E-YAAA
-    const voiceScale = 0.96 + Math.random() * 0.14;
-    const f0Base = (330 + Math.random() * 65) * (variant === 1 ? 0.94 : 1.0);
-    const totalDur = 0.28 + Math.random() * 0.08;
+    const variant = Math.floor(Math.random() * 3);
+    const pitchBase = (460 + Math.random() * 90) * (variant === 1 ? 0.94 : 1.0);
+    const peakPitch = pitchBase * (1.42 + Math.random() * 0.14);
+    const totalDur = 0.27 + Math.random() * 0.07;
 
-    // 1. Crisp light consonant onset ("K-" / "H-")
-    if (variant === 0) {
-      this.synthNoiseBurst(ctx, now, {
-        dur: 0.022,
-        freq: 2600,
-        q: 2.0,
-        vol: 0.085 * atten,
-      });
-    } else if (variant === 1) {
-      this.synthNoiseBurst(ctx, now, {
-        dur: 0.045,
-        freq: 1450,
-        q: 1.0,
-        vol: 0.08 * atten,
-      });
-    }
+    // 1. Soft airy cartoon onset ("h-" / "k-")
+    this.synthNoiseBurst(ctx, now, {
+      dur: variant === 0 ? 0.022 : 0.036,
+      freq: variant === 0 ? 2200 : 1500,
+      q: 1.2,
+      vol: 0.045 * atten,
+    });
 
-    const tStart = now + 0.012;
-    const tVowelOpen = tStart + 0.048; // Quick glide straight into big open "AAAA!"
+    const tStart = now + 0.01;
+    const tPeak = tStart + 0.055;
+    const tHoldEnd = tStart + totalDur - 0.065;
     const tEnd = tStart + totalDur;
 
-    // 2. Cute fluty-cartoon voice source: 65% round triangle + 35% soft sawtooth
-    const tri = ctx.createOscillator();
-    tri.type = 'triangle';
-    const saw = ctx.createOscillator();
-    saw.type = 'sawtooth';
+    // 2. Clean fluty voice stack: round sine fundamental + warm triangle body + gentle 2nd harmonic
+    const fund = ctx.createOscillator();
+    fund.type = 'sine';
+    const body = ctx.createOscillator();
+    body.type = 'triangle';
+    const overtone = ctx.createOscillator();
+    overtone.type = 'sine';
 
-    for (const osc of [tri, saw]) {
-      osc.frequency.setValueAtTime(f0Base * 0.95, tStart);
-      osc.frequency.exponentialRampToValueAtTime(f0Base * 1.18, tVowelOpen + 0.03);
-      osc.frequency.setValueAtTime(f0Base * 1.14, tEnd - 0.07);
-      osc.frequency.exponentialRampToValueAtTime(f0Base * 0.88, tEnd);
+    // Subtle playful cartoon vibrato on the sustained "AAA!"
+    const vib = ctx.createOscillator();
+    vib.type = 'sine';
+    vib.frequency.value = 17 + Math.random() * 4;
+    const vibGain = ctx.createGain();
+    vibGain.gain.setValueAtTime(0, tStart);
+    vibGain.gain.linearRampToValueAtTime(11, tPeak + 0.02);
+    vibGain.gain.linearRampToValueAtTime(3, tEnd);
+    vib.connect(vibGain);
+
+    for (const [osc, mult] of [
+      [fund, 1],
+      [body, 1],
+      [overtone, 2],
+    ]) {
+      osc.frequency.setValueAtTime(pitchBase * mult, tStart);
+      osc.frequency.exponentialRampToValueAtTime(peakPitch * mult, tPeak);
+      osc.frequency.setValueAtTime(peakPitch * 0.97 * mult, tHoldEnd);
+      osc.frequency.exponentialRampToValueAtTime(pitchBase * 1.12 * mult, tEnd);
+      vibGain.connect(osc.frequency);
     }
 
-    const triGain = ctx.createGain();
-    triGain.gain.value = 0.72;
-    const sawGain = ctx.createGain();
-    sawGain.gain.value = 0.34;
+    const fundG = ctx.createGain();
+    fundG.gain.value = 0.62;
+    const bodyG = ctx.createGain();
+    bodyG.gain.value = 0.42;
+    const overG = ctx.createGain();
+    // 2nd harmonic blooms right as the mouth opens into "AAA!"
+    overG.gain.setValueAtTime(0.06, tStart);
+    overG.gain.linearRampToValueAtTime(0.22, tPeak);
+    overG.gain.exponentialRampToValueAtTime(0.05, tEnd);
 
-    const tilt = ctx.createBiquadFilter();
-    tilt.type = 'lowpass';
-    tilt.frequency.value = 1650;
-    tilt.Q.value = 0.65;
+    // Warm open-/a/ vocal tone shaping (keeps full fluty loudness, no harsh buzz)
+    const openPeak = ctx.createBiquadFilter();
+    openPeak.type = 'peaking';
+    openPeak.frequency.value = 960;
+    openPeak.Q.value = 1.3;
+    openPeak.gain.value = 4.5;
 
-    // Subtle breathy martial-arts exhale
-    const breathSrc = ctx.createBufferSource();
-    breathSrc.buffer = this.noiseBuffer;
-    breathSrc.loop = true;
-    const breathGain = ctx.createGain();
-    breathGain.gain.setValueAtTime(0.14, tStart);
-    breathGain.gain.exponentialRampToValueAtTime(0.04, tEnd);
+    const smoothLP = ctx.createBiquadFilter();
+    smoothLP.type = 'lowpass';
+    smoothLP.frequency.value = 2500;
+    smoothLP.Q.value = 0.6;
 
-    const tractInput = ctx.createGain();
-    tractInput.gain.value = 1.0;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, tStart);
+    env.gain.linearRampToValueAtTime(0.24 * atten, tStart + 0.022);
+    env.gain.setValueAtTime(0.22 * atten, tHoldEnd);
+    env.gain.exponentialRampToValueAtTime(0.0001, tEnd);
 
-    tri.connect(triGain);
-    saw.connect(sawGain);
-    triGain.connect(tilt);
-    sawGain.connect(tilt);
-    tilt.connect(tractInput);
-    breathSrc.connect(breathGain);
-    breathGain.connect(tractInput);
+    fund.connect(fundG);
+    body.connect(bodyG);
+    overtone.connect(overG);
+    fundG.connect(openPeak);
+    bodyG.connect(openPeak);
+    overG.connect(openPeak);
+    openPeak.connect(smoothLP);
+    smoothLP.connect(env);
+    env.connect(this.master);
 
-    // 3. Open /a/ ("AAA!") vowel formants: F1 (~860 Hz) & F2 (~1280 Hz) close together & warm!
-    const startF1 = (variant === 0 ? 480 : variant === 2 ? 600 : 760) * voiceScale;
-    const startF2 = (variant === 0 ? 1850 : variant === 2 ? 1680 : 1400) * voiceScale;
-    const openF1 = 860 * voiceScale;
-    const openF2 = 1280 * voiceScale;
-
-    const formants = [
-      { fStart: startF1, fOpen: openF1, q: 3.8, gain: 1.45 },
-      { fStart: startF2, fOpen: openF2, q: 4.6, gain: 0.85 },
-    ];
-
-    const voiceEnv = ctx.createGain();
-    voiceEnv.gain.setValueAtTime(0.0001, tStart);
-    voiceEnv.gain.linearRampToValueAtTime(0.32 * atten, tStart + 0.02);
-    voiceEnv.gain.setValueAtTime(0.3 * atten, tEnd - 0.055);
-    voiceEnv.gain.exponentialRampToValueAtTime(0.0001, tEnd);
-
-    for (const fm of formants) {
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.value = fm.q;
-      bp.frequency.setValueAtTime(fm.fStart, tStart);
-      bp.frequency.exponentialRampToValueAtTime(fm.fOpen, tVowelOpen);
-      bp.frequency.setValueAtTime(fm.fOpen, tEnd);
-
-      const fg = ctx.createGain();
-      fg.gain.value = fm.gain;
-
-      tractInput.connect(bp);
-      bp.connect(fg);
-      fg.connect(voiceEnv);
-    }
-
-    voiceEnv.connect(this.master);
-
-    tri.start(tStart);
-    saw.start(tStart);
-    breathSrc.start(tStart, Math.random() * 0.1);
-    tri.stop(tEnd + 0.02);
-    saw.stop(tEnd + 0.02);
-    breathSrc.stop(tEnd + 0.02);
+    fund.start(tStart);
+    body.start(tStart);
+    overtone.start(tStart);
+    vib.start(tStart);
+    fund.stop(tEnd + 0.015);
+    body.stop(tEnd + 0.015);
+    overtone.stop(tEnd + 0.015);
+    vib.stop(tEnd + 0.015);
   }
 
   playBlock(proximity = 1) {
@@ -519,60 +505,75 @@ export class SoundEngine {
   }
 
   /**
-   * Cute fluty-cartoon chibi "UPS!" / "OOPS!" when a karateka gets bonked!
+   * Cute, crystal-clear fluty-cartoon "UPS!" / "OOPS!" when a karateka gets hit!
+   * Slightly delayed (~70 ms) after the impact bop so it reads clearly above the punch.
    */
-  playHurt(proximity = 1) {
-    const r = this.ready('hurt', 0.16);
+  playHurt(proximity = 1, isCaptain = false) {
+    const minGap = isCaptain ? 0.12 : 0.22;
+    const r = this.ready('hurt', minGap);
     if (!r) return;
     const { ctx, now } = r;
-    const atten = Math.max(0.24, Math.min(1, proximity));
-    const scale = 0.94 + Math.random() * 0.16;
+    const atten = isCaptain ? 1.0 : Math.max(0.32, Math.min(1, proximity));
+    const scale = 0.94 + Math.random() * 0.14;
 
-    // 1. Rounded fluty "UUU-" vowel (/u/: low F1 ~390 Hz, low F2 ~840 Hz) with cute upward-then-down pitch pop
-    const durU = 0.105;
-    const osc = ctx.createOscillator();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(340 * scale, now);
-    osc.frequency.exponentialRampToValueAtTime(490 * scale, now + 0.045);
-    osc.frequency.exponentialRampToValueAtTime(360 * scale, now + durU);
+    // Beat after the punch impact so you clearly hear: bop -> "UPS!"
+    const t0 = now + 0.068;
+    const durU = 0.115;
 
-    const f1 = ctx.createBiquadFilter();
-    f1.type = 'bandpass';
-    f1.frequency.setValueAtTime(410 * scale, now);
-    f1.Q.value = 3.0;
+    // 1. Pure fluty "UU-U!" vocal bounce (sine + soft triangle, rounded lowpass -> clear /u/ color)
+    const osc1 = ctx.createOscillator();
+    osc1.type = 'sine';
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'triangle';
 
-    const f2 = ctx.createBiquadFilter();
-    f2.type = 'bandpass';
-    f2.frequency.setValueAtTime(860 * scale, now);
-    f2.Q.value = 3.5;
+    for (const osc of [osc1, osc2]) {
+      osc.frequency.setValueAtTime(420 * scale, t0);
+      osc.frequency.exponentialRampToValueAtTime(680 * scale, t0 + 0.048);
+      osc.frequency.exponentialRampToValueAtTime(470 * scale, t0 + durU);
+    }
 
-    const uEnv = ctx.createGain();
-    uEnv.gain.setValueAtTime(0.0001, now);
-    uEnv.gain.linearRampToValueAtTime(0.24 * atten, now + 0.014);
-    uEnv.gain.exponentialRampToValueAtTime(0.0001, now + durU);
+    const g1 = ctx.createGain();
+    g1.gain.value = 0.72;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.34;
 
-    osc.connect(f1);
-    osc.connect(f2);
-    f1.connect(uEnv);
-    f2.connect(uEnv);
-    uEnv.connect(this.master);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1450 * scale, t0);
+    lp.Q.value = 1.4;
 
-    osc.start(now);
-    osc.stop(now + durU + 0.01);
+    const env = ctx.createGain();
+    const peakVol = (isCaptain ? 0.34 : 0.24) * atten;
+    env.gain.setValueAtTime(0.0001, t0);
+    env.gain.linearRampToValueAtTime(peakVol, t0 + 0.015);
+    env.gain.setValueAtTime(peakVol * 0.85, t0 + durU - 0.025);
+    env.gain.exponentialRampToValueAtTime(0.0001, t0 + durU);
 
-    // 2. Crisp tiny "-ps!" consonant finish (soft "p" pop + quick "s" air puff)
-    const tPs = now + durU - 0.012;
+    osc1.connect(g1);
+    osc2.connect(g2);
+    g1.connect(lp);
+    g2.connect(lp);
+    lp.connect(env);
+    env.connect(this.master);
+
+    osc1.start(t0);
+    osc2.start(t0);
+    osc1.stop(t0 + durU + 0.01);
+    osc2.stop(t0 + durU + 0.01);
+
+    // 2. Crisp cute "-ps!" consonant pop right after the "uu-"
+    const tPs = t0 + durU - 0.012;
     this.synthNoiseBurst(ctx, tPs, {
-      dur: 0.018,
-      freq: 1400,
-      q: 1.5,
-      vol: 0.065 * atten,
+      dur: 0.02,
+      freq: 1300,
+      q: 1.2,
+      vol: (isCaptain ? 0.11 : 0.08) * atten,
     });
     this.synthNoiseBurst(ctx, tPs + 0.014, {
-      dur: 0.048,
-      freq: 4600,
-      q: 1.1,
-      vol: 0.055 * atten,
+      dur: 0.055,
+      freq: 4800,
+      q: 1.0,
+      vol: (isCaptain ? 0.095 : 0.07) * atten,
       type: 'highpass',
     });
   }

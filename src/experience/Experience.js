@@ -72,9 +72,13 @@ export class Experience {
         const prox = this.getAudioProximity(x, z);
         if (prox > 0.2) this.sound.playBlock(prox);
       },
-      onHurt: (x, z) => {
-        const prox = this.getAudioProximity(x, z);
-        if (prox > 0.22) this.sound.playHurt(prox);
+      onHurt: (x, z, isCaptain) => {
+        if (isCaptain) {
+          this.sound.playHurt(1.0, true);
+        } else {
+          const prox = this.getAudioProximity(x, z);
+          if (prox > 0.22) this.sound.playHurt(prox, false);
+        }
       },
       onJump: (x, z, isUp) => {
         const prox = this.getAudioProximity(x, z);

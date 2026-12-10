@@ -1961,7 +1961,11 @@ export class KaratekaCrowd {
                 this.velX[nearestEnemy] += (edx / edist) * 1.5;
                 this.velZ[nearestEnemy] += (edz / edist) * 1.5;
                 this.callbacks.onHit?.(x, z);
-                this.callbacks.onHurt?.(this.posX[nearestEnemy], this.posZ[nearestEnemy]);
+                this.callbacks.onHurt?.(
+                  this.posX[nearestEnemy],
+                  this.posZ[nearestEnemy],
+                  nearestEnemy === this.captainIndex,
+                );
                 if (MAGNET_CAPTAIN_MODE && this.convertCooldown[nearestEnemy] <= 0) {
                   this.pressure[nearestEnemy] = Math.min(
                     1.0,
