@@ -2060,7 +2060,11 @@ export class KaratekaCrowd {
           x = THREE.MathUtils.lerp(x, this.magnetPos.x, snapT);
           z = THREE.MathUtils.lerp(z, this.magnetPos.y, snapT);
           const targetY = getSurfaceHeight(x, z);
-          y = THREE.MathUtils.lerp(y, targetY, 1 - Math.exp(-24 * delta));
+          const leaderDy = targetY - y;
+          if (Math.abs(leaderDy) > 0.45 && this.hopY[i] === 0) {
+            this.hopVel[i] = leaderDy > 0 ? Math.min(3.2, 1.9 + leaderDy * 0.7) : 2.1;
+          }
+          y = THREE.MathUtils.lerp(y, targetY, 1 - Math.exp(-18 * delta));
 
           const instVx = (x - prevX) / Math.max(delta, 0.001);
           const instVz = (z - prevZ) / Math.max(delta, 0.001);
@@ -2092,13 +2096,17 @@ export class KaratekaCrowd {
 
           const nextY = getSurfaceHeight(nextX, nextZ);
           const dy = nextY - y;
-          const isFlocking =
+
+          // Flock followers near the active leader can parkour-climb up walls & leap down rooftops!
+          const canParkourFlock =
             MAGNET_CAPTAIN_MODE &&
             this.magnetCaptainIndex >= 0 &&
             i !== this.magnetCaptainIndex &&
             this.teamArray[i] === this.teamArray[this.magnetCaptainIndex] &&
-            this.magnetActive;
-          const maxStep = isFlocking ? 0.68 : 0.42;
+            Math.hypot(
+              this.posX[this.magnetCaptainIndex] - x,
+              this.posZ[this.magnetCaptainIndex] - z,
+            ) < (this.magnetActive ? 9.5 : 5.2);
 
           if (this.mode === 'VICTORY_FORM') {
             x = nextX;
@@ -2107,13 +2115,32 @@ export class KaratekaCrowd {
               this.hopVel[i] = 2.0;
             }
             y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-10 * delta));
+          } else if (canParkourFlock && !isBlockedGround(nextX, nextZ)) {
+            if (dy > 0.32) {
+              // Agile parkour climb / vault up onto terrace, foyer, or vault roofs!
+              if (this.hopY[i] === 0) {
+                this.hopVel[i] = Math.min(4.2, 2.2 + dy * 1.05);
+              }
+              x = THREE.MathUtils.lerp(x, nextX, 0.72);
+              z = THREE.MathUtils.lerp(z, nextZ, 0.72);
+              y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-11 * delta));
+            } else if (dy < -0.32) {
+              // Graceful rooftop / ledge leap down!
+              if (this.hopY[i] === 0) {
+                this.hopVel[i] = Math.min(3.1, 1.55 + Math.abs(dy) * 0.48);
+              }
+              x = nextX;
+              z = nextZ;
+              y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-9 * delta));
+            } else {
+              x = nextX;
+              z = nextZ;
+              y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
+            }
           } else if (
             !isBlockedGround(nextX, nextZ) &&
-            (Math.abs(dy) <= maxStep || this.hopY[i] > 0.15)
+            (Math.abs(dy) <= 0.42 || this.hopY[i] > 0.15)
           ) {
-            if (isFlocking && dy > 0.26 && this.hopY[i] === 0) {
-              this.hopVel[i] = 1.65;
-            }
             x = nextX;
             z = nextZ;
             y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
