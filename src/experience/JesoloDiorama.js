@@ -340,17 +340,27 @@ export class JesoloDiorama {
     this.wheel.triggerSpinBoost();
   }
 
-  setMagnetIndicator(visible, x = 0, z = 0, colorHex = 0xebb962, y = 0, normal = null) {
+  setMagnetIndicator(
+    visible,
+    x = 0,
+    z = 0,
+    colorHex = 0xebb962,
+    y = 0,
+    normal = null,
+    showPlumbLine = true,
+  ) {
     this.magnetRing.visible = visible;
-    this.dropLine.visible = visible;
+    this.dropLine.visible = visible && showPlumbLine;
     if (visible) {
       const n = normal || this._ringUp;
       this.magnetRing.position.set(x + n.x * 0.045, y + n.y * 0.045, z + n.z * 0.045);
       this.magnetRing.quaternion.setFromUnitVectors(this._ringUp, n);
       this.magnetRingMat.color.setHex(colorHex);
 
-      this.dropLine.position.set(x, y + 0.34, z);
-      this.dropLineMat.color.setHex(colorHex);
+      if (showPlumbLine) {
+        this.dropLine.position.set(x, y + 0.34, z);
+        this.dropLineMat.color.setHex(colorHex);
+      }
     }
   }
 

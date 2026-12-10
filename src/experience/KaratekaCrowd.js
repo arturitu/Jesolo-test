@@ -1183,15 +1183,45 @@ export class KaratekaCrowd {
     return true;
   }
 
-  setMagnet(active, worldX, worldZ) {
+  setMagnet(active, worldX = 0, worldZ = 0) {
+    const wasActive = this.magnetActive;
     this.magnetActive = active;
     if (active) {
-      this.mode = 'ROAM';
-      this.magnetPos.set(
-        THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.4, BOUNDS.maxX - 0.4),
-        THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.4, BOUNDS.maxZ - 0.4),
-      );
+      let cx = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.3, BOUNDS.maxX - 0.3);
+      let cz = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.3, BOUNDS.maxZ - 0.3);
+      if (cx < -4.2 && cz > 8.6) {
+        if (-4.2 - cx < cz - 8.6) {
+          cx = -4.2;
+        } else {
+          cz = 8.6;
+        }
+      }
+      this.magnetPos.set(cx, cz);
+      return { x: cx, y: getSurfaceHeight(cx, cz), z: cz };
     }
+
+    // When releasing the finger magnet, anchor the selected karateka to whichever zone they reached
+    if (wasActive && MAGNET_CAPTAIN_MODE && this.magnetCaptainIndex >= 0) {
+      const idx = this.magnetCaptainIndex;
+      const x = this.posX[idx];
+      const y = this.posY[idx];
+      const z = this.posZ[idx];
+      let bestZone = 6;
+      let bestDist = Infinity;
+      for (let zi = 0; zi < ZONES.length; zi++) {
+        const zn = ZONES[zi];
+        const zcx = (zn.minX + zn.maxX) * 0.5;
+        const zcz = (zn.minZ + zn.maxZ) * 0.5;
+        const zy = getSurfaceHeight(zcx, zcz);
+        const d = Math.hypot(x - zcx, z - zcz) + Math.abs(y - zy) * 4.0;
+        if (d < bestDist) {
+          bestDist = d;
+          bestZone = zi;
+        }
+      }
+      this.zoneIdx[idx] = bestZone;
+    }
+    return null;
   }
 
   /**
@@ -1629,9 +1659,10 @@ export class KaratekaCrowd {
               this.hopVel[nearestEnemy] = 2.2;
             }
           }
-          // If the player's selected Magnet Captain gets converted, deactivate magnet so player must pick another teammate!
+          // If the player's selected karateka gets converted, deactivate magnet so player must pick another teammate!
           if (MAGNET_CAPTAIN_MODE && i === this.magnetCaptainIndex) {
             this.magnetCaptainIndex = -1;
+            this.magnetActive = false;
             this.callbacks.onCaptainConverted?.(i, x, y, z);
           }
           this.callbacks.onConvert?.(x, y, z, newTeam > 0.5);
@@ -1906,33 +1937,31 @@ export class KaratekaCrowd {
           vz *= 0.84;
         }
 
-        // --- MAGNET CAPTAIN RALLY PULL (allies rush toward the player's selected karateka!) ---
-        let isMagnetizedAlly = false;
+        // --- FINGER MAGNET GUIDANCE (selected karateka sprints directly to follow the user's finger!) ---
+        let isMagnetGuided = false;
         if (
           MAGNET_CAPTAIN_MODE &&
-          !isIncapacitated &&
-          this.magnetCaptainIndex >= 0 &&
-          i !== this.magnetCaptainIndex &&
-          this.teamArray[i] === this.teamArray[this.magnetCaptainIndex]
+          this.magnetActive &&
+          i === this.magnetCaptainIndex &&
+          this.defeatTimer[i] <= 0
         ) {
-          const capX = this.posX[this.magnetCaptainIndex];
-          const capZ = this.posZ[this.magnetCaptainIndex];
-          const mdx = capX - x;
-          const mdz = capZ - z;
+          const mdx = this.magnetPos.x - x;
+          const mdz = this.magnetPos.y - z;
           const mdist = Math.hypot(mdx, mdz);
-          if (mdist > 1.35 && mdist < 14.5) {
-            isMagnetizedAlly = true;
-            const inCloseDuel =
-              nearestEnemy !== -1 &&
-              Math.hypot(this.posX[nearestEnemy] - x, this.posZ[nearestEnemy] - z) < engageDist;
-            const pull = inCloseDuel ? 2.6 : mdist > 3.0 ? 9.5 : 5.4;
-            steerX += (mdx / mdist) * pull;
-            steerZ += (mdz / mdist) * pull;
-            maxSpeed = Math.max(maxSpeed, this.baseSpeed[i] * (inCloseDuel ? 1.2 : 1.55));
-            if (!inCloseDuel && mdist > 2.4) {
+          isMagnetGuided = true;
+          lockHeading = false;
+          if (mdist > 0.22) {
+            const pull = Math.min(mdist * 16.0, 24.0);
+            steerX = (mdx / mdist) * pull;
+            steerZ = (mdz / mdist) * pull;
+            maxSpeed = this.baseSpeed[i] * 2.25;
+            if (mdist > 0.45) {
               poseId = 15;
-              faceIdx = 14; // #15 Esquive / Rapidez sprinting to rally!
+              faceIdx = 14; // #15 Esquive / Rapidez sprinting after your finger!
             }
+          } else {
+            vx *= 0.72;
+            vz *= 0.72;
           }
         }
 
@@ -1949,20 +1978,20 @@ export class KaratekaCrowd {
         } else if (this.pressure[i] > 0.45) {
           poseId = 9;
           faceIdx = 6; // #7 Mareado / Débil (tambaleo + ojos en X + estrellas!)
-        } else if (this.celebrateUnitTimer[i] > 0) {
+        } else if (this.celebrateUnitTimer[i] > 0 && !isMagnetGuided) {
           poseId = 5;
           faceIdx = 8; // #9 Victoria / Celebración!
-        } else if (this.fatigueTimer[i] > 0) {
+        } else if (this.fatigueTimer[i] > 0 && !isMagnetGuided) {
           poseId = 14;
           faceIdx = 13; // #14 Agotado / Cansado (encorvado jadeando!)
-        } else if (this.pressure[i] > 0.16 && this.blockTimer[i] <= 0) {
+        } else if (this.pressure[i] > 0.16 && this.blockTimer[i] <= 0 && !isMagnetGuided) {
           poseId = 13;
           faceIdx = 12; // #13 Bloqueo / Defensa bajo presión!
         }
 
         // Gentle home-territory pull keeps rooftops, towers, terrace & all plaza corners populated
-        // (suspended while rallying to the active Magnet Captain!)
-        if (!isMagnetizedAlly) {
+        // (suspended while the selected karateka is following the user's finger magnet!)
+        if (!isMagnetGuided) {
           if (this.zoneIdx[i] <= -2) {
             const tower = TOWERS[-2 - this.zoneIdx[i]];
             steerX += (tower.x - x) * 3.5;
@@ -1993,6 +2022,10 @@ export class KaratekaCrowd {
 
         const nextY = getSurfaceHeight(nextX, nextZ);
         const dy = nextY - y;
+        const isGuidedCaptain =
+          MAGNET_CAPTAIN_MODE && this.magnetActive && i === this.magnetCaptainIndex;
+        const maxStep = isGuidedCaptain ? 0.65 : 0.42;
+
         if (this.mode === 'VICTORY_FORM') {
           x = nextX;
           z = nextZ;
@@ -2002,8 +2035,11 @@ export class KaratekaCrowd {
           y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-10 * delta));
         } else if (
           !isBlockedGround(nextX, nextZ) &&
-          (Math.abs(dy) <= 0.42 || this.hopY[i] > 0.15)
+          (Math.abs(dy) <= maxStep || this.hopY[i] > 0.15)
         ) {
+          if (isGuidedCaptain && dy > 0.26 && this.hopY[i] === 0) {
+            this.hopVel[i] = 1.65;
+          }
           x = nextX;
           z = nextZ;
           y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
