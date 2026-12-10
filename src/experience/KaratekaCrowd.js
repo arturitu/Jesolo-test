@@ -1,101 +1,246 @@
 import * as THREE from 'three';
 import { createKaratekaGeometry } from './KaratekaGeometry.js';
 
-// Clean walkable bounds on the 26 x 19 pastel maquette
-const BOUNDS = { minX: -9.5, maxX: 10.6, minZ: -5.2, maxZ: 7.2 };
+// Full 4x playable area bounds on the 36 x 36 top-down plan maquette
+const BOUNDS = { minX: -15.0, maxX: 17.2, minZ: -13.6, maxZ: 15.2 };
 
-// Pavilion origin in world space (matches PalazzoTurismo.js)
-const PX = 0.2;
-const PZ = -0.8;
+// Pavilion centered at world origin (matches PalazzoTurismo.js)
+const PX = 0;
+const PZ = 0;
 
-// No isolated towers — clean open playable levels!
-const TOWERS = [];
-
-// Clean, well-spaced combat territories across all pavilion areas & open plazas (generous minimums!)
-const ZONES = [
-  // 1. Big central square arena + 3 wide playable stand terraces
-  { name: 'central-square', minX: PX - 1.9, maxX: PX + 1.9, minZ: PZ - 2.5, maxZ: PZ + 0.75 },
-  { name: 'left-stand', minX: PX - 4.4, maxX: PX - 2.4, minZ: PZ - 3.8, maxZ: PZ + 0.75 },
-  { name: 'back-stand', minX: PX - 3.2, maxX: PX + 3.2, minZ: PZ - 4.7, maxZ: PZ - 3.05 },
-  { name: 'right-stand', minX: PX + 2.4, maxX: PX + 4.4, minZ: PZ - 3.8, maxZ: PZ + 0.75 },
-  // 2. Front hall deck & concentric-square terrace hall
-  { name: 'front-hall', minX: PX - 3.1, maxX: PX + 0.5, minZ: PZ + 1.2, maxZ: PZ + 2.8 },
-  { name: 'concentric-hall', minX: PX + 1.1, maxX: PX + 4.45, minZ: PZ + 1.25, maxZ: PZ + 3.7 },
-  // 3. Minimalist right side hall roof
-  { name: 'right-hall', minX: PX + 5.05, maxX: PX + 7.0, minZ: PZ - 2.3, maxZ: PZ + 2.2 },
-  // 4. Open ground plazas & continuous green lawns (strictly in front/right of the left Ferris Wheel!)
-  { name: 'wheel-forecourt', minX: -9.0, maxX: -3.2, minZ: 2.8, maxZ: 6.8 },
-  { name: 'front-plaza', minX: -2.8, maxX: 1.6, minZ: 5.4, maxZ: 7.0 },
-  { name: 'front-right-lawn', minX: 2.0, maxX: 7.4, minZ: 3.8, maxZ: 6.9 },
-  { name: 'right-plaza', minX: 7.8, maxX: 10.4, minZ: -3.8, maxZ: 5.8 },
+// 4 symmetrical courtyard corner towers (matches PalazzoTurismo.js)
+const TOWERS = [
+  { x: -5.35, z: -7.55, half: 1.05, y: 4.0 },
+  { x: 5.35, z: -7.55, half: 1.05, y: 4.0 },
+  { x: -5.35, z: 2.35, half: 1.05, y: 4.0 },
+  { x: 5.35, z: 2.35, half: 1.05, y: 4.0 },
 ];
 
-export const GRAB_LIFT_Y = 0.58;
+// 14 huge, airy combat territories spanning the entire 4x Palazzo & park lawns!
+const ZONES = [
+  // Rooftop & elevated territories on Palazzo del Turismo
+  { name: 'central-court', minX: -3.6, maxX: 3.6, minZ: -5.8, maxZ: 0.8 },
+  { name: 'north-vaults', minX: -3.8, maxX: 3.8, minZ: -13.0, maxZ: -7.2 },
+  { name: 'west-vaults', minX: -11.4, maxX: -4.8, minZ: -6.2, maxZ: 1.0 },
+  { name: 'east-vaults', minX: 4.8, maxX: 11.4, minZ: -6.2, maxZ: 1.0 },
+  { name: 'foyer-roof', minX: -6.5, maxX: 6.5, minZ: 3.6, maxZ: 7.6 },
+  { name: 'concentric-terrace', minX: 7.6, maxX: 11.8, minZ: 3.7, maxZ: 7.8 },
+  { name: 'tropicarium-roof', minX: -11.8, maxX: -7.6, minZ: 5.2, maxZ: 7.8 },
+  { name: 'entrance-landing', minX: -1.4, maxX: 1.4, minZ: 8.5, maxZ: 10.2 },
+  // Spacious ground plazas & green park lawns
+  { name: 'entrance-forecourt', minX: -3.2, maxX: 3.2, minZ: 13.5, maxZ: 15.1 },
+  { name: 'south-right-lawn', minX: 4.6, maxX: 16.8, minZ: 9.6, maxZ: 13.8 },
+  { name: 'south-left-lawn', minX: -13.2, maxX: -4.2, minZ: 10.0, maxZ: 13.8 },
+  { name: 'east-lawn-south', minX: 13.8, maxX: 17.2, minZ: -2.0, maxZ: 2.2 },
+  { name: 'east-lawn-north', minX: 13.8, maxX: 17.2, minZ: -12.6, maxZ: -2.5 },
+];
+
+export const GRAB_LIFT_Y = 0.62;
+// Temporary gameplay experiment: selected teammate acts as a magnet for allies; if converted, pick another teammate!
+// Set to false to instantly restore the previous grab-and-drop 2v1 mechanic.
+export const MAGNET_CAPTAIN_MODE = true;
 
 /**
- * Keeps karatekas out from behind/under the left Ferris wheel (only playable in front/right of it!).
+ * Keeps karatekas strictly in camera-visible playable areas (eliminating all blind spots behind the Palazzo,
+ * the front moat trench, and the relocated Ferris wheel base pad).
  */
 function isBlockedGround(x, z) {
-  if (x < -5.1 && z < 2.4) return true;
   if (x < BOUNDS.minX || x > BOUNDS.maxX || z < BOUNDS.minZ || z > BOUNDS.maxZ) return true;
+  // 1. Relocated Ferris wheel base pad (-16.2, 12.2)
+  if (x < -13.7 && z > 10.6 && z < 14.0) return true;
+  // 2. Entire West ground strip & NW pocket hidden behind the West Wing & Tropicarium from FIXED_VIEW_DIR
+  if (x < -11.8 && z < 8.4) return true;
+  // 3. North-West & North-East ground pockets hidden behind the West/East/North Wings
+  if (z < -8.2 && (x < -6.2 || (x > 6.2 && x < 13.2))) return true;
+  // 4. Narrow recessed front moat trench hidden behind the elevated side bridges
+  if (Math.abs(x) > 2.05 && Math.abs(x) < 7.2 && z > 8.2 && z < 8.95) return true;
   return false;
 }
 
 /**
- * Clean, gameplay-optimized analytical surface height for all pavilion pieces, ramps & flat park ground.
+ * Clamps a target (x, z) out of any blocked / camera-occluded region cleanly.
+ */
+function clampToPlayable(worldX, worldZ) {
+  let cx = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.3, BOUNDS.maxX - 0.3);
+  let cz = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.3, BOUNDS.maxZ - 0.3);
+  // 1. Ferris wheel base pad
+  if (cx < -13.7 && cz > 10.6 && cz < 14.0) {
+    cx = -13.7;
+  }
+  // 2. West hidden ground strip behind West Wing & Tropicarium
+  if (cx < -11.8 && cz < 8.4) {
+    if (-11.8 - cx < 8.4 - cz) {
+      cx = -11.8;
+    } else {
+      cz = 8.4;
+    }
+  }
+  // 3. North-West & North-East hidden ground pockets behind wings
+  if (cz < -8.2 && cx < -6.2) {
+    if (-6.2 - cx < -8.2 - cz) {
+      cx = -6.2;
+    } else {
+      cz = -8.2;
+    }
+  } else if (cz < -8.2 && cx > 6.2 && cx < 13.2) {
+    const dLeft = cx - 6.2;
+    const dRight = 13.2 - cx;
+    const dSouth = -8.2 - cz;
+    if (dRight <= dLeft && dRight <= dSouth) {
+      cx = 13.2;
+    } else if (dLeft <= dSouth) {
+      cx = 6.2;
+    } else {
+      cz = -8.2;
+    }
+  }
+  // 4. Recessed front moat trench behind elevated side bridges
+  if (Math.abs(cx) > 2.05 && Math.abs(cx) < 7.2 && cz > 8.2 && cz < 8.95) {
+    cz = cz < 8.58 ? 8.18 : 8.98;
+  }
+  return { x: cx, z: cz };
+}
+
+/**
+ * Exact analytical surface height for the 36 x 36 plan-matched Palazzo, vaults, buttresses, planters, stairs & lawns.
  */
 export function getSurfaceHeight(x, z) {
+  // 1. 4 Symmetrical corner towers (parapet y = 4.0, central drum y = 4.11)
+  for (let i = 0; i < TOWERS.length; i++) {
+    const t = TOWERS[i];
+    const dx = Math.abs(x - t.x);
+    const dz = Math.abs(z - t.z);
+    if (dx <= t.half && dz <= t.half) {
+      if (dx * dx + dz * dz <= 0.58 * 0.58) return 4.11;
+      return t.y;
+    }
+  }
+
   const lx = x - PX;
   const lz = z - PZ;
 
-  // 1. Big Central Square Arena (y = 1.66)
-  if (lx >= -2.2 && lx <= 2.2 && lz >= -2.8 && lz <= 1.0) {
-    return 1.66;
+  // 2. Central Square Recessed Court (y = 3.26) & peach border (y = 3.21)
+  if (lx >= -2.7 && lx <= 2.7 && lz >= -5.0 && lz <= -0.2) return 3.26;
+  if (lx >= -4.4 && lx <= 4.4 && lz >= -6.6 && lz <= 1.4) return 3.21;
+
+  // 3. North Wing: 3 cool-gray E-W barrel vaults
+  if (lx >= -4.35 && lx <= 4.35 && lz >= -13.4 && lz <= -6.6) {
+    const bays = [
+      { z: -12.15, r: 1.12 },
+      { z: -9.9, r: 1.12 },
+      { z: -7.8, r: 0.88 },
+    ];
+    let bestH = 2.85;
+    for (let b = 0; b < bays.length; b++) {
+      const dz = Math.abs(lz - bays[b].z);
+      if (dz < bays[b].r) {
+        bestH = Math.max(
+          bestH,
+          2.85 + Math.sqrt(Math.max(0, bays[b].r * bays[b].r - dz * dz)) * 0.72,
+        );
+      }
+    }
+    return bestH;
   }
 
-  // 2. 3 Wide Playable Stepped Stand Terraces (0.82m side / 0.72m back, rising 1.99..2.67)
-  if (lx >= -4.66 && lx <= 4.66 && lz >= -4.96 && lz <= 1.0) {
-    const outX = Math.max(0, Math.abs(lx) - 2.2);
-    const outZ = Math.max(0, -2.8 - lz);
-    const tierX = Math.floor(outX / 0.82);
-    const tierZ = Math.floor(outZ / 0.72);
-    const tierIdx = Math.min(2, Math.max(tierX, tierZ));
-    return 1.65 + (tierIdx + 1) * 0.34;
+  // 4. West & East Wings: 3 warm-cream N-S barrel vaults on each flank
+  if (Math.abs(lx) >= 4.55 && Math.abs(lx) <= 11.75 && lz >= -6.7 && lz <= 1.5) {
+    const absX = Math.abs(lx);
+    const bays = [5.75, 8.15, 10.55];
+    let bestH = 2.85;
+    for (let b = 0; b < bays.length; b++) {
+      const dx = Math.abs(absX - bays[b]);
+      if (dx < 1.12) {
+        bestH = Math.max(
+          bestH,
+          2.85 + Math.sqrt(Math.max(0, 1.12 * 1.12 - dx * dx)) * 0.74,
+        );
+      }
+    }
+    return bestH;
   }
 
-  // 3. Minimalist Right Side Hall roof (y = 1.49)
-  if (lx >= 4.82 && lx <= 7.22 && lz >= -2.6 && lz <= 2.55) {
-    return 1.49;
+  // 5. Flanking terracotta buttress borders on West wing (North & South) & East wing (North) (top y = 3.53)
+  if (lx >= -11.96 && lx <= -5.74 && ((lz >= -8.28 && lz <= -6.72) || (lz >= 1.56 && lz <= 3.14))) {
+    return 3.53;
+  }
+  if (lx >= 5.74 && lx <= 11.96 && lz >= -8.28 && lz <= -6.72) {
+    return 3.53;
   }
 
-  // 4. Front Hall flat deck behind the entrance (y = 1.43)
-  if (lx >= -3.4 && lx <= 0.8 && lz >= 1.0 && lz <= 3.0) {
-    return 1.43;
+  // 5b. South-East sloping terracotta buttress roof (x: 6.35..11.82, z: 1.94..3.32, y: 2.08 -> 3.28)
+  if (lx >= 6.35 && lx <= 11.96 && lz >= 1.94 && lz <= 3.34) {
+    const t = THREE.MathUtils.clamp((lx - 6.35) / (11.82 - 6.35), 0, 1);
+    return THREE.MathUtils.lerp(2.08, 3.28, t);
   }
 
-  // 5. Concentric-Square Flat-Roofed Hall between entrance & right hall (y = 0.62)
-  if (lx >= 0.8 && lx <= 4.76 && lz >= 1.0 && lz <= 4.0) {
-    return 0.62;
+  // 5c. Remaining main Palazzo core & North wing flanking buttresses (y = 3.57)
+  if (lx >= -6.24 && lx <= 6.24 && lz >= -14.0 && lz <= -6.6) return 3.57;
+  if (lx >= -11.82 && lx <= 11.98 && lz >= -8.2 && lz <= 3.0) return 2.85;
+
+  // 6. Front Foyer Towers (HVAC top y = 3.08, tower roof y = 2.96) & Central HVAC (y = 2.61) & Foyer Roof (y = 2.06)
+  const absX = Math.abs(lx);
+  if (Math.abs(absX - 4.2) <= 0.42 && lz >= 6.0 && lz <= 7.64) return 3.08;
+  if (Math.abs(absX - 4.2) <= 0.8 && lz >= 5.42 && lz <= 8.22) return 2.96;
+  if (lx >= -1.36 && lx <= 1.36 && lz >= 1.78 && lz <= 3.34) return 2.61;
+  if (lx >= -7.22 && lx <= 7.22 && lz >= 2.4 && lz <= 8.22) return 2.06;
+
+  // 7. Front-Left Tropicarium Annex Roof (y = 1.45)
+  if (lx >= -12.22 && lx <= -7.2 && lz >= 4.8 && lz <= 8.22) return 1.45;
+
+  // 8. Front-Right Concentric-Square Mosaic Terrace (y = 1.05)
+  if (lx >= 7.2 && lx <= 12.22 && lz >= 3.3 && lz <= 8.22) return 1.05;
+
+  // 9. East 2-Flight Descending Stairs (z: 3.8..5.6) & Tall Planter Cheek Walls (y = 0.93)
+  if (lx >= 12.18 && lx <= 14.08 && ((lz >= 3.26 && lz <= 3.82) || (lz >= 5.6 && lz <= 6.16))) {
+    return 0.93;
+  }
+  if (lx >= 12.2 && lx <= 14.0 && lz >= 3.8 && lz <= 5.6) {
+    if (lx <= 12.92) {
+      return THREE.MathUtils.lerp(1.05, 0.52, (lx - 12.2) / 0.72);
+    }
+    if (lx <= 13.26) return 0.52;
+    return THREE.MathUtils.lerp(0.52, 0.0, (lx - 13.26) / 0.74);
   }
 
-  // 6. Generous 1.0m Entrance threshold landing outside pavilion doors (y = 0.62)
-  if (lx >= -2.0 && lx <= 0.8 && lz >= 3.0 && lz <= 4.0) {
-    return 0.62;
+  // 9b. Elevated East Promenade Plinth (y = 0.55), Sloping Concrete Access Ramp & NE Green Planter Pockets
+  if (lx >= 11.8 && lx <= 13.56 && lz >= -9.56 && lz <= -7.54) return 0.62;
+  if (lx >= 7.2 && lx <= 11.2 && lz >= -12.02 && lz <= -10.18) return 0.74;
+  if (lx > 11.98 && lx <= 13.26 && lz >= -7.55 && lz <= 2.35) return 0.55;
+  if (lx >= 13.26 && lx <= 13.78 && lz >= -1.6 && lz <= 2.0) {
+    const t = THREE.MathUtils.clamp((lz - -1.6) / 3.6, 0, 1);
+    return THREE.MathUtils.lerp(0.55, 0.0, t);
+  }
+  if (lx >= 13.1 && lx <= 13.8 && lz >= -3.52 && lz <= -1.68) return 0.3;
+
+  // 10. West Side Stairs (x: -11.8 -> -13.6, y: 0.9 -> 0.0)
+  if (lx >= -13.6 && lx <= -11.8 && lz >= -3.8 && lz <= -1.4) {
+    const t = THREE.MathUtils.clamp((-11.8 - lx) / 1.8, 0, 1);
+    return THREE.MathUtils.lerp(0.9, 0.0, t);
   }
 
-  // 7. Lateral ramp DESCENDING left-to-right from concentric hall (lx=4.76, y=0.62) to ground (lx=6.4, y=0.0)
-  if (lx >= 4.76 && lx <= 6.4 && lz >= 2.6 && lz <= 4.0) {
-    const t = THREE.MathUtils.clamp((lx - 4.76) / 1.64, 0, 1);
-    return THREE.MathUtils.lerp(0.62, 0.0, t);
+  // 11. Flush Entrance Vestibule (y = 1.84), Entrance Landing (y = 1.05), Side Bridges & 2-Flight Grand Staircase
+  if (lx >= -1.2 && lx <= 1.2 && lz >= 8.2 && lz <= 8.7) return 1.84;
+  if (lx >= -2.05 && lx <= 2.05 && lz >= 8.2 && lz <= 10.45) return 1.05;
+  // Left & Right elevated side bridges over the front moat + corner connector to concentric terrace
+  if (lx >= -7.2 && lx <= 7.2 && lz >= 8.95 && lz <= 9.77) return 1.05;
+  if (lx >= 7.2 && lx <= 8.12 && lz >= 8.2 && lz <= 9.77) return 1.05;
+  // West retaining wall continuing left side bridge (y = 0.64)
+  if (lx >= -11.82 && lx <= -7.2 && lz >= 9.04 && lz <= 9.68) return 0.64;
+  // 2-Flight Grand Staircase with Mid-Landing (z: 10.45..13.55)
+  if (lx >= -2.05 && lx <= 2.05 && lz >= 10.45 && lz <= 13.55) {
+    if (lz <= 11.65) {
+      return THREE.MathUtils.lerp(1.05, 0.55, (lz - 10.45) / 1.2);
+    }
+    if (lz <= 12.25) return 0.55;
+    return THREE.MathUtils.lerp(0.55, 0.0, (lz - 12.25) / 1.3);
   }
 
-  // 8. Wide Smooth Front Entrance Ramp climbing from plaza (lz=6.1, y=0) to entrance landing (lz=4.0, y=0.62)
-  if (lx >= -2.0 && lx <= 0.8 && lz >= 4.0 && lz <= 6.1) {
-    const t = THREE.MathUtils.clamp((lz - 4.0) / 2.1, 0, 1);
-    return THREE.MathUtils.lerp(0.62, 0.0, t);
-  }
+  // 12. Raised green lawn beds (y = 0.04)
+  if (x >= 3.6 && x <= 18.0 && z >= 9.78 && z <= 14.4) return 0.04;
+  if (x >= -18.0 && x <= -3.6 && z >= 9.78 && z <= 14.4) return 0.04;
+  if (x >= 13.4 && x <= 18.0 && z >= -13.2 && z <= 2.2) return 0.04;
 
-  // 9. Completely flat ground plaza & park grass
   return 0.0;
 }
 
@@ -527,9 +672,10 @@ export class KaratekaCrowd {
     this.localCrowdCount = new Uint8Array(this.count);
     this.targetedCount = new Uint8Array(this.count);
 
-    // Individual fingertip grab state
+    // Individual fingertip grab state / Magnet Captain selection
     this.grabbedIndex = -1;
     this.followedIndex = -1;
+    this.magnetCaptainIndex = -1;
     this.grabTargetX = 0;
     this.grabTargetY = 0;
     this.grabTargetZ = 0;
@@ -542,9 +688,9 @@ export class KaratekaCrowd {
     this.mode = 'INTRO_PICK';
     this.modeTimer = 0;
 
-    // Match state for Domino 2v1 gameplay
+    // Match state for Domino 2v1 / Magnet Captain gameplay
     this.playerTeam = null; // 0 = Aka Red, 1 = Ao Blue (locked on intro pick)
-    this.crowdReveal = 0; // 0 during INTRO_PICK (only 2 fighters visible) -> 1 after HAJIME!
+    this.crowdReveal = 1; // 1 at wide intro start -> fades to 0 on zoom-in -> pops back to 1 on HAJIME!
     this.winner = null; // null | 'red' | 'blue'
     this.celebrateTimer = 0;
     this.lastReportedRed = -1;
@@ -564,8 +710,9 @@ export class KaratekaCrowd {
   resetMatch() {
     this.grabbedIndex = -1;
     this.grabHoverCabin = -1;
+    this.magnetCaptainIndex = -1;
     this.playerTeam = null;
-    this.crowdReveal = 0;
+    this.crowdReveal = 1;
     this.winner = null;
     this.celebrateTimer = 0;
     this.mode = 'INTRO_PICK';
@@ -647,9 +794,9 @@ export class KaratekaCrowd {
       this.strikeCooldown[i] = 0.6 + Math.random() * 1.4;
 
       if (i < introFighters) {
-        // Star Red vs Blue standoff aligned along screen-left (AKA) / screen-right (AO)!
-        this.posX[i] = team === 0 ? -0.52 : 0.52;
-        this.posZ[i] = team === 0 ? 5.82 : 5.38;
+        // Star Red vs Blue standoff on the cream entrance forecourt aligned screen-left (AKA) / screen-right (AO)!
+        this.posX[i] = team === 0 ? -0.55 : 0.55;
+        this.posZ[i] = team === 0 ? 14.52 : 14.08;
         this.posY[i] = getSurfaceHeight(this.posX[i], this.posZ[i]);
         this.heading[i] = team === 0 ? 1.48 : -0.68;
         this.headYaw[i] = angleDiff(this.heading[i], 0.44);
@@ -750,41 +897,58 @@ export class KaratekaCrowd {
       this.velZ[i] = 0;
     }
 
-    // Assign 5 rows x 20 columns in front Piazza Brescia sorted by (Z, X) so nobody crosses paths!
+    // Assign 3 symmetric 5-row blocks across the entire front:
+    // Left lawn (60), Center Grand Staircase (20 tiered on the steps!), and Right lawn (60)
     const rows = 5;
-    const cols = Math.ceil(this.count / rows);
-    const minX = -5.6;
-    const maxX = 6.4;
-    const minZ = 4.6;
-    const maxZ = 6.7;
+    const stairCount = 20;
+    const wingCount = Math.floor((this.count - stairCount) / 2);
+    const allByX = Array.from({ length: this.count }, (_, idx) => idx).sort(
+      (a, b) => this.posX[a] - this.posX[b],
+    );
+    const blocks = [
+      { list: allByX.slice(0, wingCount), minX: -12.6, maxX: -3.8, minZ: 10.25, maxZ: 14.05 },
+      {
+        list: allByX.slice(wingCount, wingCount + stairCount),
+        minX: -1.55,
+        maxX: 1.55,
+        minZ: 10.55,
+        maxZ: 13.45,
+      },
+      { list: allByX.slice(wingCount + stairCount), minX: 3.8, maxX: 12.6, minZ: 10.25, maxZ: 14.05 },
+    ];
 
-    const indices = Array.from({ length: this.count }, (_, idx) => idx);
-    indices.sort((a, b) => this.posZ[a] - this.posZ[b]);
+    for (const block of blocks) {
+      const cols = Math.ceil(block.list.length / rows);
+      block.list.sort((a, b) => this.posZ[a] - this.posZ[b]);
+      for (let r = 0; r < rows; r++) {
+        const start = r * cols;
+        const end = Math.min(start + cols, block.list.length);
+        const band = block.list.slice(start, end);
+        band.sort((a, b) => this.posX[a] - this.posX[b]);
 
-    for (let r = 0; r < rows; r++) {
-      const start = r * cols;
-      const end = Math.min(start + cols, this.count);
-      const band = indices.slice(start, end);
-      band.sort((a, b) => this.posX[a] - this.posX[b]);
+        const rowZ =
+          rows > 1
+            ? THREE.MathUtils.lerp(block.minZ, block.maxZ, r / (rows - 1))
+            : (block.minZ + block.maxZ) * 0.5;
+        for (let c = 0; c < band.length; c++) {
+          const agentIdx = band[c];
+          const colX =
+            band.length > 1
+              ? THREE.MathUtils.lerp(block.minX, block.maxX, c / (band.length - 1))
+              : (block.minX + block.maxX) * 0.5;
+          this.formTargetX[agentIdx] = colX;
+          this.formTargetZ[agentIdx] = rowZ;
+          this.formHeading[agentIdx] = 0.44; // Facing directly toward the viewer
 
-      const rowZ = rows > 1 ? THREE.MathUtils.lerp(minZ, maxZ, r / (rows - 1)) : (minZ + maxZ) * 0.5;
-      for (let c = 0; c < band.length; c++) {
-        const agentIdx = band[c];
-        const colX =
-          band.length > 1
-            ? THREE.MathUtils.lerp(minX, maxX, c / (band.length - 1))
-            : 0;
-        this.formTargetX[agentIdx] = colX;
-        this.formTargetZ[agentIdx] = rowZ;
-        this.formHeading[agentIdx] = 0.44; // Facing directly toward the viewer
-
-        // Give elevated rooftop/tower fighters a graceful leap down into formation!
-        if (this.posY[agentIdx] > 0.45) {
-          this.hopVel[agentIdx] = 2.5 + Math.random() * 0.8;
+          // Give elevated rooftop/tower fighters a graceful leap down into formation!
+          if (this.posY[agentIdx] > 0.45) {
+            this.hopVel[agentIdx] = 2.5 + Math.random() * 0.8;
+          }
         }
       }
     }
 
+    this.magnetCaptainIndex = -1;
     this.callbacks.onVictoryStart?.(winner === 'blue');
   }
 
@@ -795,7 +959,7 @@ export class KaratekaCrowd {
     let bestCamDist = Infinity;
 
     for (let i = 0; i < this.count; i++) {
-      // You can only pick & drag karatekas from YOUR chosen team!
+      // You can only pick karatekas from YOUR chosen team!
       if (this.playerTeam !== null) {
         const agentTeam = this.teamArray[i] > 0.5 ? 1 : 0;
         if (agentTeam !== this.playerTeam) continue;
@@ -818,6 +982,28 @@ export class KaratekaCrowd {
     }
 
     return bestIdx;
+  }
+
+  /**
+   * Selects a teammate as the active Magnet Captain so nearby allies rally toward them.
+   */
+  selectMagnetCaptain(index) {
+    if (index < 0 || index >= this.count || this.winner) return null;
+    const agentTeam = this.teamArray[index] > 0.5 ? 1 : 0;
+    if (this.playerTeam !== null && agentTeam !== this.playerTeam) return null;
+
+    this.magnetCaptainIndex = index;
+    if (this.hopY[index] === 0) {
+      this.hopVel[index] = 1.95;
+    }
+    this.celebrateUnitTimer[index] = Math.max(this.celebrateUnitTimer[index], 0.45);
+    return {
+      index,
+      isAo: this.teamArray[index] > 0.5,
+      x: this.posX[index],
+      y: this.posY[index],
+      z: this.posZ[index],
+    };
   }
 
   grabKarateka(index) {
@@ -849,16 +1035,7 @@ export class KaratekaCrowd {
     if (this.grabbedIndex < 0) return { x: 0, y: 0, z: 0, onWheel: false };
 
     this.grabHoverCabin = -1;
-    let clampedX = THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.25, BOUNDS.maxX - 0.25);
-    let clampedZ = THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.25, BOUNDS.maxZ - 0.25);
-    // Keep dropped karatekas strictly in front/right of the Ferris wheel (never behind/under it)!
-    if (clampedX < -5.1 && clampedZ < 2.4) {
-      if (-5.1 - clampedX < 2.4 - clampedZ) {
-        clampedX = -5.1;
-      } else {
-        clampedZ = 2.4;
-      }
-    }
+    const { x: clampedX, z: clampedZ } = clampToPlayable(worldX, worldZ);
     const surfaceY = getSurfaceHeight(clampedX, clampedZ);
 
     this.grabTargetX = clampedX;
@@ -1053,8 +1230,15 @@ export class KaratekaCrowd {
 
     // Chosen fighter leaps into action with a joyful spark!
     this.hopVel[idx] = 2.8;
-    this.heroTimer[idx] = 2.6;
-    this.convertCooldown[idx] = 3.0;
+    if (MAGNET_CAPTAIN_MODE) {
+      this.magnetCaptainIndex = idx;
+      this.heroTimer[idx] = 0;
+      this.convertCooldown[idx] = 1.8;
+    } else {
+      this.magnetCaptainIndex = -1;
+      this.heroTimer[idx] = 2.6;
+      this.convertCooldown[idx] = 3.0;
+    }
 
     const other = idx === 0 ? 1 : 0;
     this.hopVel[other] = 1.6;
@@ -1080,15 +1264,44 @@ export class KaratekaCrowd {
     return true;
   }
 
-  setMagnet(active, worldX, worldZ) {
+  setMagnet(active, worldX = 0, worldZ = 0) {
+    const wasActive = this.magnetActive;
     this.magnetActive = active;
     if (active) {
-      this.mode = 'ROAM';
-      this.magnetPos.set(
-        THREE.MathUtils.clamp(worldX, BOUNDS.minX + 0.4, BOUNDS.maxX - 0.4),
-        THREE.MathUtils.clamp(worldZ, BOUNDS.minZ + 0.4, BOUNDS.maxZ - 0.4),
-      );
+      const { x: cx, z: cz } = clampToPlayable(worldX, worldZ);
+      this.magnetPos.set(cx, cz);
+      return { x: cx, y: getSurfaceHeight(cx, cz), z: cz };
     }
+
+    // When releasing the finger magnet, anchor the leader AND nearby flock to the zone they reached
+    if (wasActive && MAGNET_CAPTAIN_MODE && this.magnetCaptainIndex >= 0) {
+      const idx = this.magnetCaptainIndex;
+      const lx = this.posX[idx];
+      const ly = this.posY[idx];
+      const lz = this.posZ[idx];
+      const leaderTeam = this.teamArray[idx];
+      let bestZone = 6;
+      let bestDist = Infinity;
+      for (let zi = 0; zi < ZONES.length; zi++) {
+        const zn = ZONES[zi];
+        const zcx = (zn.minX + zn.maxX) * 0.5;
+        const zcz = (zn.minZ + zn.maxZ) * 0.5;
+        const zy = getSurfaceHeight(zcx, zcz);
+        const d = Math.hypot(lx - zcx, lz - zcz) + Math.abs(ly - zy) * 4.0;
+        if (d < bestDist) {
+          bestDist = d;
+          bestZone = zi;
+        }
+      }
+      this.zoneIdx[idx] = bestZone;
+      for (let j = 0; j < this.count; j++) {
+        if (j === idx || this.teamArray[j] !== leaderTeam) continue;
+        if (Math.hypot(this.posX[j] - lx, this.posZ[j] - lz) < 5.2) {
+          this.zoneIdx[j] = bestZone;
+        }
+      }
+    }
+    return null;
   }
 
   /**
@@ -1491,34 +1704,48 @@ export class KaratekaCrowd {
         this.targetedCount[nearestEnemy] += 1;
       }
 
-      // --- DOMINO 2v1 CONVERSION MECHANIC ---
-      // Unassisted background skirmishes stay calm; player-dropped Champions trigger crisp Domino flips!
+      // --- CONVERSION MECHANIC (MAGNET_CAPTAIN_MODE vs original DOMINO 2v1) ---
       if (!this.winner && this.convertCooldown[i] <= 0 && this.mode === 'ROAM') {
-        if (localEnemies >= 2 && localEnemies > localAllies) {
+        if (MAGNET_CAPTAIN_MODE) {
+          if (localEnemies > localAllies) {
+            const advantage = localEnemies - localAllies;
+            this.pressure[i] += advantage * 0.52 * delta;
+          } else if (this.pressure[i] > 0) {
+            const decay = localEnemies > 0 ? 0.16 : 0.55;
+            this.pressure[i] = Math.max(0, this.pressure[i] - decay * delta);
+          }
+        } else if (localEnemies >= 2 && localEnemies > localAllies) {
           const advantage = localEnemies - localAllies;
           const rate = enemyHeroNearby ? 0.68 : 0.18;
           this.pressure[i] += advantage * rate * delta;
-          if (this.pressure[i] >= 1.0) {
-            const newTeam = myTeam > 0.5 ? 0 : 1;
-            this.teamArray[i] = newTeam;
-            this.pressure[i] = 0;
-            this.convertCooldown[i] = 2.4;
-            this.hopVel[i] = 2.65;
-            // Converted fighter drops to knees briefly (#8 Derrotado / Triste) before fighting for new team!
-            this.defeatTimer[i] = 1.15;
-            this.hurtTimer[i] = 0;
-            this.fatigueTimer[i] = 0;
-            // Nearby triumphant allies cheer (#9 Victoria / Celebración)!
-            if (nearestEnemy !== -1 && this.teamArray[nearestEnemy] === newTeam) {
-              this.celebrateUnitTimer[nearestEnemy] = 1.1;
-              if (this.hopY[nearestEnemy] === 0) {
-                this.hopVel[nearestEnemy] = 2.2;
-              }
-            }
-            this.callbacks.onConvert?.(x, y, z, newTeam > 0.5);
-          }
         } else if (this.pressure[i] > 0) {
           this.pressure[i] = Math.max(0, this.pressure[i] - 0.65 * delta);
+        }
+
+        if (this.pressure[i] >= 1.0) {
+          const newTeam = myTeam > 0.5 ? 0 : 1;
+          this.teamArray[i] = newTeam;
+          this.pressure[i] = 0;
+          this.convertCooldown[i] = 2.4;
+          this.hopVel[i] = 2.65;
+          // Converted fighter drops to knees briefly (#8 Derrotado / Triste) before fighting for new team!
+          this.defeatTimer[i] = 1.15;
+          this.hurtTimer[i] = 0;
+          this.fatigueTimer[i] = 0;
+          // Nearby triumphant allies cheer (#9 Victoria / Celebración)!
+          if (nearestEnemy !== -1 && this.teamArray[nearestEnemy] === newTeam) {
+            this.celebrateUnitTimer[nearestEnemy] = 1.1;
+            if (this.hopY[nearestEnemy] === 0) {
+              this.hopVel[nearestEnemy] = 2.2;
+            }
+          }
+          // If the player's selected karateka gets converted, deactivate magnet so player must pick another teammate!
+          if (MAGNET_CAPTAIN_MODE && i === this.magnetCaptainIndex) {
+            this.magnetCaptainIndex = -1;
+            this.magnetActive = false;
+            this.callbacks.onCaptainConverted?.(i, x, y, z);
+          }
+          this.callbacks.onConvert?.(x, y, z, newTeam > 0.5);
         }
       } else {
         this.pressure[i] = Math.max(0, this.pressure[i] - 1.5 * delta);
@@ -1732,6 +1959,12 @@ export class KaratekaCrowd {
                 this.hurtTimer[nearestEnemy] = 0.52;
                 this.velX[nearestEnemy] += (edx / edist) * 1.5;
                 this.velZ[nearestEnemy] += (edz / edist) * 1.5;
+                if (MAGNET_CAPTAIN_MODE && this.convertCooldown[nearestEnemy] <= 0) {
+                  this.pressure[nearestEnemy] = Math.min(
+                    1.0,
+                    this.pressure[nearestEnemy] + 0.28,
+                  );
+                }
               }
             }
           } else {
@@ -1784,77 +2017,210 @@ export class KaratekaCrowd {
           vz *= 0.84;
         }
 
+        // --- FLOCK LEADER (1:1 WITH FINGER) + BIRD-FLOCK MAGNET FOR NEARBY ALLIES ---
+        let isFingerLeader = false;
+        let isFlockMember = false;
+        if (
+          MAGNET_CAPTAIN_MODE &&
+          this.magnetActive &&
+          i === this.magnetCaptainIndex &&
+          this.defeatTimer[i] <= 0
+        ) {
+          isFingerLeader = true;
+          lockHeading = false;
+        } else if (
+          MAGNET_CAPTAIN_MODE &&
+          !isIncapacitated &&
+          this.magnetCaptainIndex >= 0 &&
+          i !== this.magnetCaptainIndex &&
+          this.teamArray[i] === this.teamArray[this.magnetCaptainIndex]
+        ) {
+          const capX = this.posX[this.magnetCaptainIndex];
+          const capZ = this.posZ[this.magnetCaptainIndex];
+          const mdx = capX - x;
+          const mdz = capZ - z;
+          const mdist = Math.hypot(mdx, mdz);
+          const flockRadius = this.magnetActive ? 9.5 : 5.2;
+          if (mdist > 1.05 && mdist < flockRadius) {
+            isFlockMember = true;
+            const inCloseDuel =
+              nearestEnemy !== -1 &&
+              Math.hypot(this.posX[nearestEnemy] - x, this.posZ[nearestEnemy] - z) < engageDist;
+            // Strong cohesive flock pull while leader is dragging; gentle cohesion when paused
+            const basePull = this.magnetActive
+              ? mdist > 2.4
+                ? 13.5
+                : 7.5
+              : 4.0;
+            const pull = inCloseDuel && !this.magnetActive ? 2.0 : basePull;
+            steerX += (mdx / mdist) * pull;
+            steerZ += (mdz / mdist) * pull;
+            // Subtle velocity alignment with the leader for organic bird-flock motion!
+            if (this.magnetActive) {
+              steerX += this.velX[this.magnetCaptainIndex] * 0.45;
+              steerZ += this.velZ[this.magnetCaptainIndex] * 0.45;
+            }
+            maxSpeed = Math.max(
+              maxSpeed,
+              this.baseSpeed[i] * (this.magnetActive ? 1.95 : 1.35),
+            );
+            if (!inCloseDuel && mdist > 1.9) {
+              poseId = 15;
+              faceIdx = 14; // #15 Esquive / Rapidez flocking with the leader!
+            }
+          }
+        }
+
         // Priority situational overrides (always clearly visible!)
         if (this.defeatTimer[i] > 0) {
           poseId = 10;
           faceIdx = 7; // #8 Derrotado / Triste (de rodillas cabizbajo!)
-        } else if (this.hurtTimer[i] > 0) {
+        } else if (this.hurtTimer[i] > 0 && !isFingerLeader) {
           poseId = 8;
           faceIdx = 5; // #6 Golpeado / Daño (impacto atrás + ojos espiral!)
-        } else if (this.shockTimer[i] > 0) {
+        } else if (this.shockTimer[i] > 0 && !isFingerLeader) {
           poseId = 7;
           faceIdx = 4; // #5 Sorpresa / Shock (sobresalto!)
         } else if (this.pressure[i] > 0.45) {
           poseId = 9;
           faceIdx = 6; // #7 Mareado / Débil (tambaleo + ojos en X + estrellas!)
-        } else if (this.celebrateUnitTimer[i] > 0) {
+        } else if (this.celebrateUnitTimer[i] > 0 && !isFingerLeader && !isFlockMember) {
           poseId = 5;
           faceIdx = 8; // #9 Victoria / Celebración!
-        } else if (this.fatigueTimer[i] > 0) {
+        } else if (this.fatigueTimer[i] > 0 && !isFingerLeader && !isFlockMember) {
           poseId = 14;
           faceIdx = 13; // #14 Agotado / Cansado (encorvado jadeando!)
-        } else if (this.pressure[i] > 0.16 && this.blockTimer[i] <= 0) {
+        } else if (
+          this.pressure[i] > 0.16 &&
+          this.blockTimer[i] <= 0 &&
+          !isFingerLeader &&
+          !isFlockMember
+        ) {
           poseId = 13;
           faceIdx = 12; // #13 Bloqueo / Defensa bajo presión!
         }
 
-        // Gentle home-territory pull keeps rooftops, towers, terrace & all plaza corners populated!
-        if (this.zoneIdx[i] <= -2) {
-          const tower = TOWERS[-2 - this.zoneIdx[i]];
-          steerX += (tower.x - x) * 3.5;
-          steerZ += (tower.z - z) * 3.5;
-        } else if (this.zoneIdx[i] >= 0) {
-          const zn = ZONES[this.zoneIdx[i]];
-          const margin = 0.22;
-          if (x < zn.minX + margin) steerX += (zn.minX + margin - x) * 5.5;
-          if (x > zn.maxX - margin) steerX += (zn.maxX - margin - x) * 5.5;
-          if (z < zn.minZ + margin) steerZ += (zn.minZ + margin - z) * 5.5;
-          if (z > zn.maxZ - margin) steerZ += (zn.maxZ - margin - z) * 5.5;
+        // Gentle home-territory pull keeps rooftops, towers, terrace & all plaza corners populated
+        // (suspended for the finger-led leader and their active flock!)
+        if (!isFingerLeader && !isFlockMember) {
+          if (this.zoneIdx[i] <= -2) {
+            const tower = TOWERS[-2 - this.zoneIdx[i]];
+            steerX += (tower.x - x) * 3.5;
+            steerZ += (tower.z - z) * 3.5;
+          } else if (this.zoneIdx[i] >= 0) {
+            const zn = ZONES[this.zoneIdx[i]];
+            const margin = 0.22;
+            if (x < zn.minX + margin) steerX += (zn.minX + margin - x) * 5.5;
+            if (x > zn.maxX - margin) steerX += (zn.maxX - margin - x) * 5.5;
+            if (z < zn.minZ + margin) steerZ += (zn.minZ + margin - z) * 5.5;
+            if (z > zn.maxZ - margin) steerZ += (zn.maxZ - margin - z) * 5.5;
+          }
         }
       }
 
       if (!isStationaryCeremony) {
-        vx += steerX * delta;
-        vz += steerZ * delta;
+        const isDirectLeader =
+          MAGNET_CAPTAIN_MODE &&
+          this.magnetActive &&
+          i === this.magnetCaptainIndex &&
+          this.defeatTimer[i] <= 0;
 
-        const speed = Math.hypot(vx, vz);
-        if (speed > maxSpeed) {
-          vx = (vx / speed) * maxSpeed;
-          vz = (vz / speed) * maxSpeed;
-        }
-
-        const nextX = THREE.MathUtils.clamp(x + vx * delta, BOUNDS.minX, BOUNDS.maxX);
-        const nextZ = THREE.MathUtils.clamp(z + vz * delta, BOUNDS.minZ, BOUNDS.maxZ);
-
-        const nextY = getSurfaceHeight(nextX, nextZ);
-        const dy = nextY - y;
-        if (this.mode === 'VICTORY_FORM') {
-          x = nextX;
-          z = nextZ;
-          if (dy < -0.35 && this.hopY[i] === 0) {
-            this.hopVel[i] = 2.0;
+        if (isDirectLeader) {
+          // Move the selected flock leader DIRECTLY 1:1 with the user's finger on the ground surface!
+          const snapT = 1 - Math.exp(-28 * delta);
+          const prevX = x;
+          const prevZ = z;
+          x = THREE.MathUtils.lerp(x, this.magnetPos.x, snapT);
+          z = THREE.MathUtils.lerp(z, this.magnetPos.y, snapT);
+          const targetY = getSurfaceHeight(x, z);
+          const leaderDy = targetY - y;
+          if (Math.abs(leaderDy) > 0.45 && this.hopY[i] === 0) {
+            this.hopVel[i] = leaderDy > 0 ? Math.min(3.2, 1.9 + leaderDy * 0.7) : 2.1;
           }
-          y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-10 * delta));
-        } else if (
-          !isBlockedGround(nextX, nextZ) &&
-          (Math.abs(dy) <= 0.42 || this.hopY[i] > 0.15)
-        ) {
-          x = nextX;
-          z = nextZ;
-          y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
+          y = THREE.MathUtils.lerp(y, targetY, 1 - Math.exp(-18 * delta));
+
+          const instVx = (x - prevX) / Math.max(delta, 0.001);
+          const instVz = (z - prevZ) / Math.max(delta, 0.001);
+          vx = THREE.MathUtils.lerp(vx, instVx, 1 - Math.exp(-14 * delta));
+          vz = THREE.MathUtils.lerp(vz, instVz, 1 - Math.exp(-14 * delta));
+
+          const moveSpeed = Math.hypot(vx, vz);
+          if (moveSpeed > 0.35) {
+            poseId = 15;
+            faceIdx = 14; // #15 Esquive / Rapidez leading the flock!
+            this.heading[i] = lerpAngle(
+              this.heading[i],
+              Math.atan2(vx, vz),
+              1 - Math.exp(-16 * delta),
+            );
+          }
         } else {
-          vx *= -0.55;
-          vz *= -0.55;
+          vx += steerX * delta;
+          vz += steerZ * delta;
+
+          const speed = Math.hypot(vx, vz);
+          if (speed > maxSpeed) {
+            vx = (vx / speed) * maxSpeed;
+            vz = (vz / speed) * maxSpeed;
+          }
+
+          const nextX = THREE.MathUtils.clamp(x + vx * delta, BOUNDS.minX, BOUNDS.maxX);
+          const nextZ = THREE.MathUtils.clamp(z + vz * delta, BOUNDS.minZ, BOUNDS.maxZ);
+
+          const nextY = getSurfaceHeight(nextX, nextZ);
+          const dy = nextY - y;
+
+          // Flock followers near the active leader can parkour-climb up walls & leap down rooftops!
+          const canParkourFlock =
+            MAGNET_CAPTAIN_MODE &&
+            this.magnetCaptainIndex >= 0 &&
+            i !== this.magnetCaptainIndex &&
+            this.teamArray[i] === this.teamArray[this.magnetCaptainIndex] &&
+            Math.hypot(
+              this.posX[this.magnetCaptainIndex] - x,
+              this.posZ[this.magnetCaptainIndex] - z,
+            ) < (this.magnetActive ? 9.5 : 5.2);
+
+          if (this.mode === 'VICTORY_FORM') {
+            x = nextX;
+            z = nextZ;
+            if (dy < -0.35 && this.hopY[i] === 0) {
+              this.hopVel[i] = 2.0;
+            }
+            y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-10 * delta));
+          } else if (canParkourFlock && !isBlockedGround(nextX, nextZ)) {
+            if (dy > 0.32) {
+              // Agile parkour climb / vault up onto terrace, foyer, or vault roofs!
+              if (this.hopY[i] === 0) {
+                this.hopVel[i] = Math.min(4.2, 2.2 + dy * 1.05);
+              }
+              x = THREE.MathUtils.lerp(x, nextX, 0.72);
+              z = THREE.MathUtils.lerp(z, nextZ, 0.72);
+              y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-11 * delta));
+            } else if (dy < -0.32) {
+              // Graceful rooftop / ledge leap down!
+              if (this.hopY[i] === 0) {
+                this.hopVel[i] = Math.min(3.1, 1.55 + Math.abs(dy) * 0.48);
+              }
+              x = nextX;
+              z = nextZ;
+              y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-9 * delta));
+            } else {
+              x = nextX;
+              z = nextZ;
+              y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
+            }
+          } else if (
+            !isBlockedGround(nextX, nextZ) &&
+            (Math.abs(dy) <= 0.42 || this.hopY[i] > 0.15)
+          ) {
+            x = nextX;
+            z = nextZ;
+            y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
+          } else {
+            vx *= -0.55;
+            vz *= -0.55;
+          }
         }
 
         const faceCameraBody =
@@ -1954,19 +2320,10 @@ export class KaratekaCrowd {
     const d = this._dummy;
     const isIntro = this.mode === 'INTRO_PICK';
     const revealEase = isIntro
-      ? 0
+      ? THREE.MathUtils.clamp(this.crowdReveal, 0, 1)
       : 1 - Math.pow(1 - this.crowdReveal, 3);
 
     for (let i = 0; i < this.count; i++) {
-      if (i >= 2 && isIntro) {
-        d.position.set(this.posX[i], this.posY[i], this.posZ[i]);
-        d.rotation.set(0, this.heading[i], 0);
-        d.scale.setScalar(0);
-        d.updateMatrix();
-        this.mesh.setMatrixAt(i, d.matrix);
-        continue;
-      }
-
       d.position.set(this.posX[i], this.posY[i], this.posZ[i]);
       d.rotation.set(0, this.heading[i], 0);
       const heroBoost =

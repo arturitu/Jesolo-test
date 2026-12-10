@@ -66,6 +66,29 @@
         HAJIME!
       </div>
 
+      <div id="busted-overlay" class="busted-overlay" aria-live="assertive" hidden>
+        <div class="busted-band">
+          <div class="busted-kicker">KUMITE OVER</div>
+          <div id="busted-title" class="busted-title">YAME!</div>
+          <div class="busted-sub">YOU LOSE!</div>
+        </div>
+        <button id="busted-retry" type="button" class="busted-retry">
+          <span>↺</span>
+          <span>RETRY</span>
+        </button>
+      </div>
+
+      <div id="victory-overlay" class="victory-overlay" aria-live="polite" hidden>
+        <div id="victory-band" class="victory-band">
+          <div id="victory-kicker" class="victory-kicker">AKA NO KACHI!</div>
+          <div id="victory-title" class="victory-title">YOU WIN!</div>
+        </div>
+        <button id="victory-retry" type="button" class="busted-retry">
+          <span>↺</span>
+          <span>PLAY AGAIN</span>
+        </button>
+      </div>
+
       <button
         id="victory-pill"
         type="button"

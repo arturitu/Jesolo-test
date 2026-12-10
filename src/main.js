@@ -12,8 +12,17 @@ const pickAoBtn = document.querySelector('#pick-ao');
 const hajimeBanner = document.querySelector('#hajime-banner');
 const victoryPill = document.querySelector('#victory-pill');
 const victoryDot = document.querySelector('#victory-dot');
+const bustedOverlay = document.querySelector('#busted-overlay');
+const bustedTitle = document.querySelector('#busted-title');
+const bustedRetry = document.querySelector('#busted-retry');
+const victoryOverlay = document.querySelector('#victory-overlay');
+const victoryBand = document.querySelector('#victory-band');
+const victoryKicker = document.querySelector('#victory-kicker');
+const victoryTitle = document.querySelector('#victory-title');
+const victoryRetry = document.querySelector('#victory-retry');
 
 let hajimeTimeout = null;
+let victoryBannerTimeout = null;
 
 function playHajimeBanner(team) {
   if (hajimeTimeout) clearTimeout(hajimeTimeout);
@@ -32,6 +41,8 @@ function playHajimeBanner(team) {
 const experience = new Experience(canvas, {
   onIntroHajime: (team) => {
     introSelect.hidden = true;
+    bustedOverlay.hidden = true;
+    victoryOverlay.hidden = true;
     topHud.classList.remove('is-hidden');
     playHajimeBanner(team);
   },
@@ -45,11 +56,24 @@ const experience = new Experience(canvas, {
 
     if (!winner) {
       victoryPill.hidden = true;
+      victoryOverlay.hidden = true;
     }
   },
   onVictoryTada: (winner) => {
-    victoryDot.classList.toggle('is-blue', winner === 'blue');
-    victoryPill.hidden = false;
+    const isBlue = winner === 'blue';
+    victoryDot.classList.toggle('is-blue', isBlue);
+    if (victoryBannerTimeout) clearTimeout(victoryBannerTimeout);
+    victoryBannerTimeout = setTimeout(() => {
+      victoryBand.classList.toggle('is-blue', isBlue);
+      victoryTitle.classList.toggle('is-blue', isBlue);
+      victoryKicker.textContent = isBlue ? 'AO NO KACHI!' : 'AKA NO KACHI!';
+      victoryTitle.textContent = 'YOU WIN!';
+      victoryOverlay.hidden = false;
+    }, 950);
+  },
+  onGameOver: (scoringTeam) => {
+    bustedTitle.classList.toggle('is-blue', scoringTeam === 'blue');
+    bustedOverlay.hidden = false;
   },
 });
 
@@ -58,8 +82,11 @@ pickAoBtn.addEventListener('click', () => experience.selectIntroTeam('blue'));
 
 const handleReset = () => {
   if (hajimeTimeout) clearTimeout(hajimeTimeout);
+  if (victoryBannerTimeout) clearTimeout(victoryBannerTimeout);
   hajimeBanner.hidden = true;
   hajimeBanner.classList.remove('is-playing');
+  bustedOverlay.hidden = true;
+  victoryOverlay.hidden = true;
   victoryPill.hidden = true;
   topHud.classList.add('is-hidden');
   introSelect.hidden = false;
@@ -67,3 +94,5 @@ const handleReset = () => {
 };
 
 victoryPill.addEventListener('click', handleReset);
+victoryRetry.addEventListener('click', handleReset);
+bustedRetry.addEventListener('click', handleReset);

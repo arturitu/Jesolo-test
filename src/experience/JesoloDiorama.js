@@ -1,13 +1,11 @@
 import * as THREE from 'three';
 import { PalazzoTurismo } from './PalazzoTurismo.js';
 import { FerrisWheel } from './FerrisWheel.js';
-import { createPlazaTexture } from './TextureFactory.js';
+import { createGrassTexture, createPlazaTexture } from './TextureFactory.js';
 
 /**
- * Clean, gameplay-first pastel architectural diorama (26 x 19 maquette slab)
- * containing ONLY the 5 requested elements:
- * - Entrance ramp, front hall, central square with 3-sided enclosed stands, right hall, and left Ferris wheel
- * - Plus flat ground plaza/lawns, grab landing ring helper, and confetti pool.
+ * Exact 36 x 36 square architectural maquette (4x playable area) measured directly
+ * from the top-down orthographic plan (1796880911973.jpg) and isometric render (1796857632784.jpg).
  */
 export class JesoloDiorama {
   constructor() {
@@ -20,6 +18,7 @@ export class JesoloDiorama {
     this.group.add(this.wheel.group);
 
     this.buildBaseSlab();
+    this.buildPlanMatchedLawns();
     this.buildTactileIndicators();
     this.buildConfettiPool();
 
@@ -51,22 +50,84 @@ export class JesoloDiorama {
       }),
     );
 
-    // Clean 26 x 19 architectural maquette slab (top surface at y = 0)
+    // 36 x 36 square architectural maquette board (top surface at y = 0)
     this.groundMesh = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(26, 0.72, 19)),
+      this.track(new THREE.BoxGeometry(36, 1.0, 36)),
       [sideMat, sideMat, groundMat, sideMat, sideMat, sideMat],
     );
-    this.groundMesh.position.y = -0.36;
+    this.groundMesh.position.y = -0.5;
     this.groundMesh.receiveShadow = true;
     this.group.add(this.groundMesh);
+  }
+
+  buildPlanMatchedLawns() {
+    const grassTex = this.track(createGrassTexture());
+    const grassMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: grassTex,
+        color: 0xffffff,
+        roughness: 0.94,
+        metalness: 0.0,
+      }),
+    );
+
+    const addLawn = (x, z, w, d, h = 0.04) => {
+      const mesh = new THREE.Mesh(
+        this.track(new THREE.BoxGeometry(w, h, d)),
+        grassMat,
+      );
+      mesh.position.set(x, h * 0.5, z);
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    };
+
+    // 1. North Park Strip along top edge (with right driveway notch matching 1796880911973.jpg)
+    addLawn(-2.2, -17.0, 26.4, 2.0);
+    addLawn(16.2, -17.0, 3.6, 2.0);
+
+    // 2. North-West & West Sidewalk Green Pockets
+    addLawn(-13.8, -11.4, 3.0, 3.8);
+    addLawn(-9.0, -11.4, 3.0, 3.8);
+    addLawn(-14.6, -7.2, 1.4, 4.6);
+    addLawn(-14.6, 1.4, 1.4, 4.4);
+    addLawn(-14.6, 6.2, 2.2, 2.8);
+
+    // 3. Large East Rectangular Park Lawn (x: 13.4..18.0, z: -13.2..2.2) + architectural ground details
+    addLawn(15.7, -5.5, 4.6, 15.4);
+    // Crisp square stone-rimmed light-well / planter & small light-gray utility cube on East lawn
+    const stoneTrimMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xd9d2c7,
+        roughness: 0.9,
+        metalness: 0.0,
+      }),
+    );
+    const wellRim = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.92, 0.14, 0.92)), stoneTrimMat);
+    wellRim.position.set(15.35, 0.08, 0.25);
+    wellRim.castShadow = true;
+    wellRim.receiveShadow = true;
+    this.group.add(wellRim);
+    const wellInner = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.68, 0.06, 0.68)), grassMat);
+    wellInner.position.set(15.35, 0.13, 0.25);
+    this.group.add(wellInner);
+    const bollard = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.28, 0.3, 0.28)), stoneTrimMat);
+    bollard.position.set(16.25, 0.17, -2.55);
+    bollard.castShadow = true;
+    bollard.receiveShadow = true;
+    this.group.add(bollard);
+
+    // 4. South-Right Big Green Lawn (x: 3.6..18.0, z: 9.78..14.4)
+    addLawn(10.8, 12.09, 14.4, 4.62);
+
+    // 5. South-Left Green Lawn under the Ferris Wheel (x: -18.0..-3.6, z: 9.78..14.4)
+    addLawn(-10.8, 12.09, 14.4, 4.62);
   }
 
   buildTactileIndicators() {
     this._ringUp = new THREE.Vector3(0, 1, 0);
 
-    // Crisp drop-target ring projected ONLY while actively grabbing/dragging a karateka,
-    // aligned to the exact surface normal so it hugs ramps cleanly without ever clipping!
-    const magGeo = this.track(new THREE.RingGeometry(0.28, 0.4, 32));
+    // Ramp-safe drop-target ring aligned to exact surface normal (never clips!)
+    const magGeo = this.track(new THREE.RingGeometry(0.32, 0.46, 32));
     magGeo.rotateX(-Math.PI * 0.5);
     this.magnetRingMat = this.track(
       new THREE.MeshBasicMaterial({
@@ -84,8 +145,8 @@ export class JesoloDiorama {
     this.magnetRing.visible = false;
     this.group.add(this.magnetRing);
 
-    // Subtle vertical plumb-line connecting the lifted karateka to the exact landing spot on ramps/roofs
-    const lineGeo = this.track(new THREE.CylinderGeometry(0.012, 0.012, 0.56, 6));
+    // Subtle vertical plumb-line connecting the lifted karateka to the landing spot
+    const lineGeo = this.track(new THREE.CylinderGeometry(0.015, 0.015, 0.62, 6));
     this.dropLineMat = this.track(
       new THREE.MeshBasicMaterial({
         color: 0xebb962,
@@ -102,7 +163,7 @@ export class JesoloDiorama {
   buildConfettiPool() {
     this.confettiCount = 720;
     this.confettiCursor = 0;
-    const geo = this.track(new THREE.PlaneGeometry(0.1, 0.1));
+    const geo = this.track(new THREE.PlaneGeometry(0.12, 0.12));
     const mat = this.track(
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
@@ -138,8 +199,9 @@ export class JesoloDiorama {
   }
 
   spawnConfetti(x, y, z, isAo, count = 12) {
-    const teamHex = isAo ? 0x226ef0 : 0xe83038;
-    const palette = [teamHex, teamHex, teamHex, 0xf3c34e, 0xfcfaf5];
+    const palette = isAo
+      ? [0x1552cc, 0x226ef0, 0x3b86ff, 0x62a4ff, 0x1b60df]
+      : [0xb81822, 0xe0222b, 0xf23842, 0xff5a63, 0xcf1c26];
 
     for (let k = 0; k < count; k++) {
       const idx = this.confettiCursor;
@@ -147,14 +209,14 @@ export class JesoloDiorama {
       const b = idx * 3;
 
       const angle = (k / count) * Math.PI * 2 + Math.random() * 0.5;
-      const spread = 0.85 + Math.random() * 1.45;
+      const spread = 0.95 + Math.random() * 1.65;
 
-      this.cPos[b] = x + Math.cos(angle) * 0.08;
-      this.cPos[b + 1] = y + 0.44;
-      this.cPos[b + 2] = z + Math.sin(angle) * 0.08;
+      this.cPos[b] = x + Math.cos(angle) * 0.1;
+      this.cPos[b + 1] = y + 0.48;
+      this.cPos[b + 2] = z + Math.sin(angle) * 0.1;
 
       this.cVel[b] = Math.cos(angle) * spread;
-      this.cVel[b + 1] = 2.6 + Math.random() * 1.9;
+      this.cVel[b + 1] = 2.8 + Math.random() * 2.1;
       this.cVel[b + 2] = Math.sin(angle) * spread;
 
       this.cRot[b] = Math.random() * Math.PI * 2;
@@ -167,7 +229,7 @@ export class JesoloDiorama {
 
       this.cAge[idx] = 0;
       this.cLife[idx] = 0.65 + Math.random() * 0.35;
-      this.cScale[idx] = 1.0;
+      this.cScale[idx] = 1.05;
       this.cGrav[idx] = 9.8;
       this.cActive[idx] = 1;
 
@@ -179,21 +241,21 @@ export class JesoloDiorama {
 
   spawnSuperTada(isAo, isEncore = false) {
     const palette = isAo
-      ? [0x1c62e8, 0x2a7cff, 0x5ca9ff, 0x1647b5, 0x2a7cff, 0xf5c84c, 0xfcfaf5]
-      : [0xe62b34, 0xff4249, 0xc41c24, 0xff6b6b, 0xe62b34, 0xf5c84c, 0xfcfaf5];
+      ? [0x1552cc, 0x1c62e8, 0x2a7cff, 0x5ca9ff, 0x1647b5, 0x3b86ff]
+      : [0xb81822, 0xe62b34, 0xff4249, 0xc41c24, 0xff636b, 0xd9202a];
 
     const cannons = isEncore
       ? [
-          { x: -3.2, z: 5.0 },
-          { x: 0.8, z: 4.8 },
-          { x: 4.8, z: 5.0 },
+          { x: -8.2, z: 12.2 },
+          { x: 0.0, z: 12.4 },
+          { x: 8.2, z: 12.2 },
         ]
       : [
-          { x: -5.2, z: 5.2 },
-          { x: -2.0, z: 4.8 },
-          { x: 1.2, z: 4.6 },
-          { x: 4.4, z: 4.8 },
-          { x: 7.4, z: 5.2 },
+          { x: -11.2, z: 12.6 },
+          { x: -5.6, z: 12.0 },
+          { x: 0.0, z: 12.2 },
+          { x: 5.6, z: 12.0 },
+          { x: 11.2, z: 12.6 },
         ];
 
     const perCannon = isEncore ? 60 : 68;
@@ -207,14 +269,14 @@ export class JesoloDiorama {
         const b = idx * 3;
 
         const angle = (k / perCannon) * Math.PI * 2 + Math.random() * 0.7;
-        const spread = 1.1 + Math.random() * 4.4;
+        const spread = 1.4 + Math.random() * 5.2;
 
-        this.cPos[b] = origin.x + (Math.random() - 0.5) * 0.9;
-        this.cPos[b + 1] = 0.55 + Math.random() * 0.5;
-        this.cPos[b + 2] = origin.z + (Math.random() - 0.5) * 0.9;
+        this.cPos[b] = origin.x + (Math.random() - 0.5) * 1.1;
+        this.cPos[b + 1] = 0.65 + Math.random() * 0.55;
+        this.cPos[b + 2] = origin.z + (Math.random() - 0.5) * 1.1;
 
         this.cVel[b] = Math.cos(angle) * spread;
-        this.cVel[b + 1] = 5.8 + Math.random() * 4.8;
+        this.cVel[b + 1] = 6.2 + Math.random() * 5.2;
         this.cVel[b + 2] = Math.sin(angle) * spread * 0.85;
 
         this.cRot[b] = Math.random() * Math.PI * 2;
@@ -227,7 +289,7 @@ export class JesoloDiorama {
 
         this.cAge[idx] = 0;
         this.cLife[idx] = 2.1 + Math.random() * 1.45;
-        this.cScale[idx] = 1.55 + Math.random() * 1.15;
+        this.cScale[idx] = 1.65 + Math.random() * 1.25;
         this.cGrav[idx] = 5.4;
         this.cActive[idx] = 1;
 
@@ -239,17 +301,27 @@ export class JesoloDiorama {
     this.wheel.triggerSpinBoost();
   }
 
-  setMagnetIndicator(visible, x = 0, z = 0, colorHex = 0xebb962, y = 0, normal = null) {
+  setMagnetIndicator(
+    visible,
+    x = 0,
+    z = 0,
+    colorHex = 0xebb962,
+    y = 0,
+    normal = null,
+    showPlumbLine = true,
+  ) {
     this.magnetRing.visible = visible;
-    this.dropLine.visible = visible;
+    this.dropLine.visible = visible && showPlumbLine;
     if (visible) {
       const n = normal || this._ringUp;
-      this.magnetRing.position.set(x + n.x * 0.04, y + n.y * 0.04, z + n.z * 0.04);
+      this.magnetRing.position.set(x + n.x * 0.045, y + n.y * 0.045, z + n.z * 0.045);
       this.magnetRing.quaternion.setFromUnitVectors(this._ringUp, n);
       this.magnetRingMat.color.setHex(colorHex);
 
-      this.dropLine.position.set(x, y + 0.3, z);
-      this.dropLineMat.color.setHex(colorHex);
+      if (showPlumbLine) {
+        this.dropLine.position.set(x, y + 0.34, z);
+        this.dropLineMat.color.setHex(colorHex);
+      }
     }
   }
 
