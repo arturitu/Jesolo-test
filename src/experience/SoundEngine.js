@@ -44,7 +44,16 @@ export class SoundEngine {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return null;
 
-    this.ctx = new AudioCtx();
+    // 'playback' latency keeps Chrome Android off the exclusive low-latency (MMAP) output path,
+    // which bypasses the system mixer and therefore is invisible to the native screen recorder.
+    const params = new URLSearchParams(window.location.search);
+    this.audioMode = params.get('audio') || 'shared';
+    const latencyHint = this.audioMode === 'fast' ? 'interactive' : 'playback';
+    try {
+      this.ctx = new AudioCtx({ latencyHint });
+    } catch {
+      this.ctx = new AudioCtx();
+    }
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.62;
 
@@ -107,7 +116,11 @@ export class SoundEngine {
     this.mediaEl = null;
     this.usingMediaEl = false;
 
-    if (typeof ctx.createMediaStreamDestination === 'function' && typeof Audio !== 'undefined') {
+    if (
+      this.audioMode === 'stream' &&
+      typeof ctx.createMediaStreamDestination === 'function' &&
+      typeof Audio !== 'undefined'
+    ) {
       try {
         this.streamDest = ctx.createMediaStreamDestination();
         const el = new Audio();
