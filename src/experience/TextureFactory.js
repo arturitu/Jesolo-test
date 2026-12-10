@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * Clean, simple matte pastel textures for the gameplay-focused Jesolo diorama
- * (warm travertine plaza + flat sage-green lawn accents, zero clutter).
+ * Clean, simple matte pastel textures for the gameplay-focused Jesolo diorama:
+ * - Continuous lush green park ground across the ENTIRE maquette (no isolated green blotches!)
+ * - Crisp warm travertine paving strictly for the entrance plaza & walkways around the pavilion.
  */
 
 function makeCanvas(w, h) {
@@ -36,44 +37,38 @@ export function createPlazaTexture() {
   const h = 768;
   const { canvas, ctx } = makeCanvas(w, h);
 
-  // 1. Clean warm travertine plaza base
-  ctx.fillStyle = '#ece4d7';
+  // 1. Continuous clean pastel green grass carpeting the ENTIRE diorama (no blotches!)
+  ctx.fillStyle = '#84b85b';
   ctx.fillRect(0, 0, w, h);
 
-  // Very subtle architectural stone paving grid
-  const cols = 32;
-  const rows = 24;
-  const tw = w / cols;
-  const th = h / rows;
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const hash = Math.sin(r * 127.1 + c * 311.7) * 43758.5453;
-      const n = (hash - Math.floor(hash)) * 2 - 1;
-      const R = 236 + n * 3;
-      const G = 228 + n * 3;
-      const B = 215 + n * 3;
-      ctx.fillStyle = `rgb(${R | 0}, ${G | 0}, ${B | 0})`;
-      ctx.fillRect(c * tw + 0.5, r * th + 0.5, tw - 1, th - 1);
-    }
+  // Subtle matte organic grass grain so it feels soft & toy-like
+  for (let i = 0; i < 3600; i++) {
+    const hx = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1);
+    const hy = Math.abs((Math.sin(i * 19.191 + 1.7) * 23421.631) % 1);
+    ctx.fillStyle =
+      i % 2 === 0 ? 'rgba(154, 198, 102, 0.22)' : 'rgba(92, 136, 56, 0.14)';
+    ctx.fillRect(hx * w, hy * h, 4, 4);
   }
 
-  // 2. Clean flat sage-green lawn zones (flush with ground, zero obstacles)
-  const drawRect = (x1, z1, x2, z2, fill) => {
+  // 2. Clean warm travertine stone paving strictly around the pavilion & entrance promenade
+  const drawStoneRect = (x1, z1, x2, z2) => {
     const [px0, py0] = worldToPx(x1, z1, w, h);
     const [px1, py1] = worldToPx(x2, z2, w, h);
-    ctx.fillStyle = fill;
+    ctx.fillStyle = '#ece4d7';
     ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
+
+    // Subtle stone border
+    ctx.strokeStyle = 'rgba(130, 118, 102, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px0, py0, px1 - px0, py1 - py0);
   };
 
-  // Front-right lawn
-  drawRect(1.8, 3.6, 7.2, 6.8, '#88b962');
-  // Far-right lawn alongside the right hall
-  drawRect(8.4, -4.4, 11.4, 6.2, '#88b962');
-  // Soft lawn pad tucked under the left Ferris Wheel
-  drawRect(-10.2, -3.6, -5.2, 2.2, '#88b962');
+  // Main paved forecourt directly in front of the pavilion & entrance ramp
+  drawStoneRect(-4.6, 2.2, 7.6, 7.2);
+  // Clean paved apron under the pavilion & right side hall
+  drawStoneRect(-4.6, -5.8, 7.6, 2.4);
 
-  // 3. Soft contact ambient occlusion under the Palazzo & Ferris Wheel
+  // 3. Soft contact ambient occlusion under the pavilion & left Ferris wheel
   const drawSoftAO = (wx, wz, rw, rh, alpha = 0.16) => {
     const [cx, cy] = worldToPx(wx, wz, w, h);
     const rxPx = (rw / 26) * w;
@@ -82,8 +77,8 @@ export function createPlazaTexture() {
     ctx.translate(cx, cy);
     ctx.scale(1, ryPx / rxPx);
     const grad = ctx.createRadialGradient(0, 0, rxPx * 0.35, 0, 0, rxPx);
-    grad.addColorStop(0, `rgba(52, 46, 40, ${alpha})`);
-    grad.addColorStop(1, 'rgba(52, 46, 40, 0)');
+    grad.addColorStop(0, `rgba(46, 42, 36, ${alpha})`);
+    grad.addColorStop(1, 'rgba(46, 42, 36, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(0, 0, rxPx, 0, Math.PI * 2);
@@ -91,8 +86,8 @@ export function createPlazaTexture() {
     ctx.restore();
   };
 
-  drawSoftAO(0.6, -0.8, 7.2, 4.8, 0.16);
-  drawSoftAO(-7.2, -0.5, 2.4, 1.8, 0.16);
+  drawSoftAO(0.6, -0.8, 7.8, 5.2, 0.16);
+  drawSoftAO(-8.1, -0.5, 2.4, 1.8, 0.18);
 
   return toTexture(canvas);
 }
@@ -104,7 +99,6 @@ export function createArenaFloorTexture() {
   ctx.fillStyle = '#68717d';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle clean dojo/court perimeter & center line inside the big central square
   ctx.strokeStyle = 'rgba(244, 238, 227, 0.32)';
   ctx.lineWidth = 8;
   ctx.strokeRect(38, 38, size - 76, size - 76);
