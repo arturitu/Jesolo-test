@@ -250,21 +250,7 @@ export class Experience {
     if (this.followedIndex < 0) return;
     const surfaceHit = this.raycastLandingSurface(clientX, clientY);
     if (!surfaceHit) return;
-
-    const pt = this.crowd.setMagnet(true, surfaceHit.x, surfaceHit.z);
-    if (!pt) return;
-    const isAo = this.crowd.teamArray[this.followedIndex] > 0.5;
-    const teamHex = isAo ? 0x246ef0 : 0xe62028;
-    getSurfaceNormal(pt.x, pt.z, this._surfaceNormal);
-    this.diorama.setMagnetIndicator(
-      true,
-      pt.x,
-      pt.z,
-      teamHex,
-      pt.y,
-      this._surfaceNormal,
-      false,
-    );
+    this.crowd.setMagnet(true, surfaceHit.x, surfaceHit.z);
   }
 
   selectIntroTeam(team) {
@@ -730,7 +716,25 @@ export class Experience {
       this.followBeacon.quaternion.setFromUnitVectors(WORLD_UP, n);
       const pulse = 1 + Math.sin(this.elapsed * 5.0) * 0.05;
       this.followBeacon.scale.setScalar(pulse);
-      this.magnetWaveRing.visible = false;
+
+      // Show a crisp inward-contracting flock-magnet aura around the leader while leading the flock!
+      if (MAGNET_CAPTAIN_MODE && this.isMagnetDragging) {
+        const waveT = (this.elapsed * 1.25) % 1;
+        const radius = THREE.MathUtils.lerp(1.85, 0.32, waveT);
+        const fade = Math.sin(waveT * Math.PI);
+        this.magnetWaveMat.color.setHex(teamHex);
+        this.magnetWaveMat.opacity = 0.5 * fade;
+        this.magnetWaveRing.visible = true;
+        this.magnetWaveRing.position.set(
+          this._followPos.x + n.x * 0.045,
+          this._followPos.y + n.y * 0.045,
+          this._followPos.z + n.z * 0.045,
+        );
+        this.magnetWaveRing.quaternion.setFromUnitVectors(WORLD_UP, n);
+        this.magnetWaveRing.scale.setScalar(radius);
+      } else {
+        this.magnetWaveRing.visible = false;
+      }
 
       // Follow the selected karateka when not manually panning or edge-panning with the finger magnet
       if (this.isCameraFollowing && !this.isPanningCamera && !this.isMagnetDragging) {

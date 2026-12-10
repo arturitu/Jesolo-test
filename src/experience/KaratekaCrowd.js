@@ -1200,12 +1200,13 @@ export class KaratekaCrowd {
       return { x: cx, y: getSurfaceHeight(cx, cz), z: cz };
     }
 
-    // When releasing the finger magnet, anchor the selected karateka to whichever zone they reached
+    // When releasing the finger magnet, anchor the leader AND nearby flock to the zone they reached
     if (wasActive && MAGNET_CAPTAIN_MODE && this.magnetCaptainIndex >= 0) {
       const idx = this.magnetCaptainIndex;
-      const x = this.posX[idx];
-      const y = this.posY[idx];
-      const z = this.posZ[idx];
+      const lx = this.posX[idx];
+      const ly = this.posY[idx];
+      const lz = this.posZ[idx];
+      const leaderTeam = this.teamArray[idx];
       let bestZone = 6;
       let bestDist = Infinity;
       for (let zi = 0; zi < ZONES.length; zi++) {
@@ -1213,13 +1214,19 @@ export class KaratekaCrowd {
         const zcx = (zn.minX + zn.maxX) * 0.5;
         const zcz = (zn.minZ + zn.maxZ) * 0.5;
         const zy = getSurfaceHeight(zcx, zcz);
-        const d = Math.hypot(x - zcx, z - zcz) + Math.abs(y - zy) * 4.0;
+        const d = Math.hypot(lx - zcx, lz - zcz) + Math.abs(ly - zy) * 4.0;
         if (d < bestDist) {
           bestDist = d;
           bestZone = zi;
         }
       }
       this.zoneIdx[idx] = bestZone;
+      for (let j = 0; j < this.count; j++) {
+        if (j === idx || this.teamArray[j] !== leaderTeam) continue;
+        if (Math.hypot(this.posX[j] - lx, this.posZ[j] - lz) < 5.2) {
+          this.zoneIdx[j] = bestZone;
+        }
+      }
     }
     return null;
   }
@@ -1937,31 +1944,57 @@ export class KaratekaCrowd {
           vz *= 0.84;
         }
 
-        // --- FINGER MAGNET GUIDANCE (selected karateka sprints directly to follow the user's finger!) ---
-        let isMagnetGuided = false;
+        // --- FLOCK LEADER (1:1 WITH FINGER) + BIRD-FLOCK MAGNET FOR NEARBY ALLIES ---
+        let isFingerLeader = false;
+        let isFlockMember = false;
         if (
           MAGNET_CAPTAIN_MODE &&
           this.magnetActive &&
           i === this.magnetCaptainIndex &&
           this.defeatTimer[i] <= 0
         ) {
-          const mdx = this.magnetPos.x - x;
-          const mdz = this.magnetPos.y - z;
-          const mdist = Math.hypot(mdx, mdz);
-          isMagnetGuided = true;
+          isFingerLeader = true;
           lockHeading = false;
-          if (mdist > 0.22) {
-            const pull = Math.min(mdist * 16.0, 24.0);
-            steerX = (mdx / mdist) * pull;
-            steerZ = (mdz / mdist) * pull;
-            maxSpeed = this.baseSpeed[i] * 2.25;
-            if (mdist > 0.45) {
-              poseId = 15;
-              faceIdx = 14; // #15 Esquive / Rapidez sprinting after your finger!
+        } else if (
+          MAGNET_CAPTAIN_MODE &&
+          !isIncapacitated &&
+          this.magnetCaptainIndex >= 0 &&
+          i !== this.magnetCaptainIndex &&
+          this.teamArray[i] === this.teamArray[this.magnetCaptainIndex]
+        ) {
+          const capX = this.posX[this.magnetCaptainIndex];
+          const capZ = this.posZ[this.magnetCaptainIndex];
+          const mdx = capX - x;
+          const mdz = capZ - z;
+          const mdist = Math.hypot(mdx, mdz);
+          const flockRadius = this.magnetActive ? 9.5 : 5.2;
+          if (mdist > 1.05 && mdist < flockRadius) {
+            isFlockMember = true;
+            const inCloseDuel =
+              nearestEnemy !== -1 &&
+              Math.hypot(this.posX[nearestEnemy] - x, this.posZ[nearestEnemy] - z) < engageDist;
+            // Strong cohesive flock pull while leader is dragging; gentle cohesion when paused
+            const basePull = this.magnetActive
+              ? mdist > 2.4
+                ? 13.5
+                : 7.5
+              : 4.0;
+            const pull = inCloseDuel && !this.magnetActive ? 2.0 : basePull;
+            steerX += (mdx / mdist) * pull;
+            steerZ += (mdz / mdist) * pull;
+            // Subtle velocity alignment with the leader for organic bird-flock motion!
+            if (this.magnetActive) {
+              steerX += this.velX[this.magnetCaptainIndex] * 0.45;
+              steerZ += this.velZ[this.magnetCaptainIndex] * 0.45;
             }
-          } else {
-            vx *= 0.72;
-            vz *= 0.72;
+            maxSpeed = Math.max(
+              maxSpeed,
+              this.baseSpeed[i] * (this.magnetActive ? 1.95 : 1.35),
+            );
+            if (!inCloseDuel && mdist > 1.9) {
+              poseId = 15;
+              faceIdx = 14; // #15 Esquive / Rapidez flocking with the leader!
+            }
           }
         }
 
@@ -1969,29 +2002,34 @@ export class KaratekaCrowd {
         if (this.defeatTimer[i] > 0) {
           poseId = 10;
           faceIdx = 7; // #8 Derrotado / Triste (de rodillas cabizbajo!)
-        } else if (this.hurtTimer[i] > 0) {
+        } else if (this.hurtTimer[i] > 0 && !isFingerLeader) {
           poseId = 8;
           faceIdx = 5; // #6 Golpeado / Daño (impacto atrás + ojos espiral!)
-        } else if (this.shockTimer[i] > 0) {
+        } else if (this.shockTimer[i] > 0 && !isFingerLeader) {
           poseId = 7;
           faceIdx = 4; // #5 Sorpresa / Shock (sobresalto!)
         } else if (this.pressure[i] > 0.45) {
           poseId = 9;
           faceIdx = 6; // #7 Mareado / Débil (tambaleo + ojos en X + estrellas!)
-        } else if (this.celebrateUnitTimer[i] > 0 && !isMagnetGuided) {
+        } else if (this.celebrateUnitTimer[i] > 0 && !isFingerLeader && !isFlockMember) {
           poseId = 5;
           faceIdx = 8; // #9 Victoria / Celebración!
-        } else if (this.fatigueTimer[i] > 0 && !isMagnetGuided) {
+        } else if (this.fatigueTimer[i] > 0 && !isFingerLeader && !isFlockMember) {
           poseId = 14;
           faceIdx = 13; // #14 Agotado / Cansado (encorvado jadeando!)
-        } else if (this.pressure[i] > 0.16 && this.blockTimer[i] <= 0 && !isMagnetGuided) {
+        } else if (
+          this.pressure[i] > 0.16 &&
+          this.blockTimer[i] <= 0 &&
+          !isFingerLeader &&
+          !isFlockMember
+        ) {
           poseId = 13;
           faceIdx = 12; // #13 Bloqueo / Defensa bajo presión!
         }
 
         // Gentle home-territory pull keeps rooftops, towers, terrace & all plaza corners populated
-        // (suspended while the selected karateka is following the user's finger magnet!)
-        if (!isMagnetGuided) {
+        // (suspended for the finger-led leader and their active flock!)
+        if (!isFingerLeader && !isFlockMember) {
           if (this.zoneIdx[i] <= -2) {
             const tower = TOWERS[-2 - this.zoneIdx[i]];
             steerX += (tower.x - x) * 3.5;
@@ -2008,44 +2046,81 @@ export class KaratekaCrowd {
       }
 
       if (!isStationaryCeremony) {
-        vx += steerX * delta;
-        vz += steerZ * delta;
+        const isDirectLeader =
+          MAGNET_CAPTAIN_MODE &&
+          this.magnetActive &&
+          i === this.magnetCaptainIndex &&
+          this.defeatTimer[i] <= 0;
 
-        const speed = Math.hypot(vx, vz);
-        if (speed > maxSpeed) {
-          vx = (vx / speed) * maxSpeed;
-          vz = (vz / speed) * maxSpeed;
-        }
+        if (isDirectLeader) {
+          // Move the selected flock leader DIRECTLY 1:1 with the user's finger on the ground surface!
+          const snapT = 1 - Math.exp(-28 * delta);
+          const prevX = x;
+          const prevZ = z;
+          x = THREE.MathUtils.lerp(x, this.magnetPos.x, snapT);
+          z = THREE.MathUtils.lerp(z, this.magnetPos.y, snapT);
+          const targetY = getSurfaceHeight(x, z);
+          y = THREE.MathUtils.lerp(y, targetY, 1 - Math.exp(-24 * delta));
 
-        const nextX = THREE.MathUtils.clamp(x + vx * delta, BOUNDS.minX, BOUNDS.maxX);
-        const nextZ = THREE.MathUtils.clamp(z + vz * delta, BOUNDS.minZ, BOUNDS.maxZ);
+          const instVx = (x - prevX) / Math.max(delta, 0.001);
+          const instVz = (z - prevZ) / Math.max(delta, 0.001);
+          vx = THREE.MathUtils.lerp(vx, instVx, 1 - Math.exp(-14 * delta));
+          vz = THREE.MathUtils.lerp(vz, instVz, 1 - Math.exp(-14 * delta));
 
-        const nextY = getSurfaceHeight(nextX, nextZ);
-        const dy = nextY - y;
-        const isGuidedCaptain =
-          MAGNET_CAPTAIN_MODE && this.magnetActive && i === this.magnetCaptainIndex;
-        const maxStep = isGuidedCaptain ? 0.65 : 0.42;
-
-        if (this.mode === 'VICTORY_FORM') {
-          x = nextX;
-          z = nextZ;
-          if (dy < -0.35 && this.hopY[i] === 0) {
-            this.hopVel[i] = 2.0;
+          const moveSpeed = Math.hypot(vx, vz);
+          if (moveSpeed > 0.35) {
+            poseId = 15;
+            faceIdx = 14; // #15 Esquive / Rapidez leading the flock!
+            this.heading[i] = lerpAngle(
+              this.heading[i],
+              Math.atan2(vx, vz),
+              1 - Math.exp(-16 * delta),
+            );
           }
-          y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-10 * delta));
-        } else if (
-          !isBlockedGround(nextX, nextZ) &&
-          (Math.abs(dy) <= maxStep || this.hopY[i] > 0.15)
-        ) {
-          if (isGuidedCaptain && dy > 0.26 && this.hopY[i] === 0) {
-            this.hopVel[i] = 1.65;
-          }
-          x = nextX;
-          z = nextZ;
-          y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
         } else {
-          vx *= -0.55;
-          vz *= -0.55;
+          vx += steerX * delta;
+          vz += steerZ * delta;
+
+          const speed = Math.hypot(vx, vz);
+          if (speed > maxSpeed) {
+            vx = (vx / speed) * maxSpeed;
+            vz = (vz / speed) * maxSpeed;
+          }
+
+          const nextX = THREE.MathUtils.clamp(x + vx * delta, BOUNDS.minX, BOUNDS.maxX);
+          const nextZ = THREE.MathUtils.clamp(z + vz * delta, BOUNDS.minZ, BOUNDS.maxZ);
+
+          const nextY = getSurfaceHeight(nextX, nextZ);
+          const dy = nextY - y;
+          const isFlocking =
+            MAGNET_CAPTAIN_MODE &&
+            this.magnetCaptainIndex >= 0 &&
+            i !== this.magnetCaptainIndex &&
+            this.teamArray[i] === this.teamArray[this.magnetCaptainIndex] &&
+            this.magnetActive;
+          const maxStep = isFlocking ? 0.68 : 0.42;
+
+          if (this.mode === 'VICTORY_FORM') {
+            x = nextX;
+            z = nextZ;
+            if (dy < -0.35 && this.hopY[i] === 0) {
+              this.hopVel[i] = 2.0;
+            }
+            y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-10 * delta));
+          } else if (
+            !isBlockedGround(nextX, nextZ) &&
+            (Math.abs(dy) <= maxStep || this.hopY[i] > 0.15)
+          ) {
+            if (isFlocking && dy > 0.26 && this.hopY[i] === 0) {
+              this.hopVel[i] = 1.65;
+            }
+            x = nextX;
+            z = nextZ;
+            y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
+          } else {
+            vx *= -0.55;
+            vz *= -0.55;
+          }
         }
 
         const faceCameraBody =
