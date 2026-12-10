@@ -199,8 +199,9 @@ export class JesoloDiorama {
   }
 
   spawnConfetti(x, y, z, isAo, count = 12) {
-    const teamHex = isAo ? 0x226ef0 : 0xe83038;
-    const palette = [teamHex, teamHex, teamHex, 0xf3c34e, 0xfcfaf5];
+    const palette = isAo
+      ? [0x1552cc, 0x226ef0, 0x3b86ff, 0x62a4ff, 0x1b60df]
+      : [0xb81822, 0xe0222b, 0xf23842, 0xff5a63, 0xcf1c26];
 
     for (let k = 0; k < count; k++) {
       const idx = this.confettiCursor;
@@ -240,8 +241,8 @@ export class JesoloDiorama {
 
   spawnSuperTada(isAo, isEncore = false) {
     const palette = isAo
-      ? [0x1c62e8, 0x2a7cff, 0x5ca9ff, 0x1647b5, 0x2a7cff, 0xf5c84c, 0xfcfaf5]
-      : [0xe62b34, 0xff4249, 0xc41c24, 0xff6b6b, 0xe62b34, 0xf5c84c, 0xfcfaf5];
+      ? [0x1552cc, 0x1c62e8, 0x2a7cff, 0x5ca9ff, 0x1647b5, 0x3b86ff]
+      : [0xb81822, 0xe62b34, 0xff4249, 0xc41c24, 0xff636b, 0xd9202a];
 
     const cannons = isEncore
       ? [

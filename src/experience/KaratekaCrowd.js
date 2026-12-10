@@ -690,7 +690,7 @@ export class KaratekaCrowd {
 
     // Match state for Domino 2v1 / Magnet Captain gameplay
     this.playerTeam = null; // 0 = Aka Red, 1 = Ao Blue (locked on intro pick)
-    this.crowdReveal = 0; // 0 during INTRO_PICK (only 2 fighters visible) -> 1 after HAJIME!
+    this.crowdReveal = 1; // 1 at wide intro start -> fades to 0 on zoom-in -> pops back to 1 on HAJIME!
     this.winner = null; // null | 'red' | 'blue'
     this.celebrateTimer = 0;
     this.lastReportedRed = -1;
@@ -712,7 +712,7 @@ export class KaratekaCrowd {
     this.grabHoverCabin = -1;
     this.magnetCaptainIndex = -1;
     this.playerTeam = null;
-    this.crowdReveal = 0;
+    this.crowdReveal = 1;
     this.winner = null;
     this.celebrateTimer = 0;
     this.mode = 'INTRO_PICK';
@@ -2304,19 +2304,10 @@ export class KaratekaCrowd {
     const d = this._dummy;
     const isIntro = this.mode === 'INTRO_PICK';
     const revealEase = isIntro
-      ? 0
+      ? THREE.MathUtils.clamp(this.crowdReveal, 0, 1)
       : 1 - Math.pow(1 - this.crowdReveal, 3);
 
     for (let i = 0; i < this.count; i++) {
-      if (i >= 2 && isIntro) {
-        d.position.set(this.posX[i], this.posY[i], this.posZ[i]);
-        d.rotation.set(0, this.heading[i], 0);
-        d.scale.setScalar(0);
-        d.updateMatrix();
-        this.mesh.setMatrixAt(i, d.matrix);
-        continue;
-      }
-
       d.position.set(this.posX[i], this.posY[i], this.posZ[i]);
       d.rotation.set(0, this.heading[i], 0);
       const heroBoost =

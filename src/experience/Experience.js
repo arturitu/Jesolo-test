@@ -157,6 +157,10 @@ export class Experience {
     this.pendingFollowIndex = -1;
     this.isCameraFollowing = false;
     this.introZoomOutTimer = 0;
+    this.introSweepElapsed = 0;
+    this.introSweepDuration = 1.75;
+    this.introStartZoom = 58.0;
+    this.introEndZoom = 10.2;
     this._followPos = new THREE.Vector3();
     this.returnZoomDelay = 0;
     this.shouldReturnZoom = false;
@@ -278,14 +282,16 @@ export class Experience {
     this.callbacks.onIntroHajime?.(info.isAo ? 'blue' : 'red');
 
     const isPortrait = this.camera.aspect < 1;
-    // Gentle medium pull-back on HAJIME! so the action stays close and readable
-    this.panTarget.set(0.0, 0.7, 10.6);
-    this.zoomTarget = isPortrait ? 32.0 : 26.0;
     this.followZoom = isPortrait ? 23.5 : 19.0;
     this.preGrabZoom = this.followZoom;
-    this.introZoomOutTimer = 0.72;
-    this.pendingFollowIndex = info.index;
-    this.followedIndex = -1;
+    // Slight smooth zoom-out while staying locked onto the chosen karateka the entire time!
+    this.followedIndex = info.index;
+    this.pendingFollowIndex = -1;
+    this.isCameraFollowing = true;
+    this.introZoomOutTimer = 0;
+    this.zoomTarget = this.followZoom;
+    this.panTarget.set(info.x, Math.max(0.42, info.y + 0.36), info.z);
+    this.clampPanTarget(true);
   }
 
   bindEvents() {
@@ -610,10 +616,13 @@ export class Experience {
 
     if (applyImmediately) {
       if (this.crowd.mode === 'INTRO_PICK') {
-        // Start from a wide establishing view of the Palazzo and glide smoothly down onto the 2 fighters!
+        // Start from a wide establishing view with all karatekas visible, then accelerate smoothly into the 2 fighters!
+        this.introSweepElapsed = 0;
+        this.introStartZoom = isPortrait ? 60.0 : 48.0;
+        this.introEndZoom = isPortrait ? 10.2 : 7.8;
         this.panCurrent.copy(BASE_TARGET);
-        this.zoomCurrent = isPortrait ? 60.0 : 48.0;
-        this.zoomTarget = isPortrait ? 10.2 : 7.8;
+        this.zoomCurrent = this.introStartZoom;
+        this.zoomTarget = this.introEndZoom;
         this.panTarget.copy(INTRO_TARGET);
       } else {
         this.zoomTarget = isPortrait ? 68.0 : 56.0;
@@ -638,16 +647,19 @@ export class Experience {
     this.pendingFollowIndex = -1;
     this.isCameraFollowing = false;
     this.introZoomOutTimer = 0;
+    this.introSweepElapsed = 0;
     this.diorama.setMagnetIndicator(false);
     this.crowd.resetMatch();
 
     const isPortrait = this.camera.aspect < 1;
     this.followZoom = isPortrait ? 23.5 : 19.0;
     this.preGrabZoom = this.followZoom;
-    // Sweep in cleanly from wide overview down to the 2 intro fighters
+    // Sweep in slow-to-fast from wide overview (all karatekas visible) down to the 2 intro fighters
+    this.introStartZoom = isPortrait ? 58.0 : 46.0;
+    this.introEndZoom = isPortrait ? 10.2 : 7.8;
     this.panCurrent.copy(BASE_TARGET);
-    this.zoomCurrent = isPortrait ? 58.0 : 46.0;
-    this.zoomTarget = isPortrait ? 10.2 : 7.8;
+    this.zoomCurrent = this.introStartZoom;
+    this.zoomTarget = this.introEndZoom;
     this.panTarget.copy(INTRO_TARGET);
   }
 
@@ -780,40 +792,51 @@ export class Experience {
     this.updateEdgePan(delta);
 
     const isIntroSweep = this.crowd.mode === 'INTRO_PICK';
-    const isFollowing =
-      this.isCameraFollowing &&
-      this.followedIndex >= 0 &&
-      !this.isGrabbingKarateka &&
-      !this.isMagnetDragging;
-    const panRate = isIntroSweep ? 2.6 : this.isGameOver ? 3.0 : isFollowing ? 5.2 : 9.0;
-    const zoomRate = isIntroSweep
-      ? 2.3
-      : this.isGameOver
+    if (isIntroSweep) {
+      this.introSweepElapsed = Math.min(
+        this.introSweepDuration,
+        this.introSweepElapsed + delta,
+      );
+      const u = this.introSweepElapsed / this.introSweepDuration;
+      // Slow-to-fast ease-in curve: lingers on full diorama, then accelerates smoothly down onto the 2 fighters!
+      const ease = Math.pow(u, 2.35);
+      this.panCurrent.lerpVectors(BASE_TARGET, INTRO_TARGET, ease);
+      this.zoomCurrent = THREE.MathUtils.lerp(this.introStartZoom, this.introEndZoom, ease);
+      // Keep all 140 karatekas visible during the wide view, then smoothly hide the other 138 as we arrive!
+      this.crowd.crowdReveal = u < 0.7 ? 1.0 : Math.max(0, 1.0 - (u - 0.7) / 0.3);
+      this.syncCameraTransform();
+    } else {
+      const isFollowing =
+        this.isCameraFollowing &&
+        this.followedIndex >= 0 &&
+        !this.isGrabbingKarateka &&
+        !this.isMagnetDragging;
+      const panRate = this.isGameOver ? 3.0 : isFollowing ? 5.2 : 9.0;
+      const zoomRate = this.isGameOver
         ? 2.4
         : this.isGrabbingKarateka
           ? 7.5
-          : this.introZoomOutTimer > 0
-            ? 3.8
-            : 4.8;
-    const panT = 1 - Math.exp(-panRate * delta);
-    const zoomT = 1 - Math.exp(-zoomRate * delta);
-    const prevPanX = this.panCurrent.x;
-    const prevPanZ = this.panCurrent.z;
-    const prevZoom = this.zoomCurrent;
+          : 3.4;
+      const panT = 1 - Math.exp(-panRate * delta);
+      const zoomT = 1 - Math.exp(-zoomRate * delta);
+      const prevPanX = this.panCurrent.x;
+      const prevPanZ = this.panCurrent.z;
+      const prevZoom = this.zoomCurrent;
 
-    this.panCurrent.lerp(this.panTarget, panT);
-    this.zoomCurrent = THREE.MathUtils.lerp(this.zoomCurrent, this.zoomTarget, zoomT);
-    this.syncCameraTransform();
+      this.panCurrent.lerp(this.panTarget, panT);
+      this.zoomCurrent = THREE.MathUtils.lerp(this.zoomCurrent, this.zoomTarget, zoomT);
+      this.syncCameraTransform();
 
-    // Keep landing / finger-magnet ring locked directly under the finger whenever camera pans or zooms!
-    const cameraMoved =
-      Math.abs(this.panCurrent.x - prevPanX) > 0.0005 ||
-      Math.abs(this.panCurrent.z - prevPanZ) > 0.0005 ||
-      Math.abs(this.zoomCurrent - prevZoom) > 0.001;
-    if (this.isGrabbingKarateka && cameraMoved) {
-      this.updateGrabbedUnderFinger(this.lastDragClient.x, this.lastDragClient.y);
-    } else if (this.isMagnetDragging && cameraMoved) {
-      this.updateFingerMagnet(this.lastDragClient.x, this.lastDragClient.y);
+      // Keep landing / finger-magnet ring locked directly under the finger whenever camera pans or zooms!
+      const cameraMoved =
+        Math.abs(this.panCurrent.x - prevPanX) > 0.0005 ||
+        Math.abs(this.panCurrent.z - prevPanZ) > 0.0005 ||
+        Math.abs(this.zoomCurrent - prevZoom) > 0.001;
+      if (this.isGrabbingKarateka && cameraMoved) {
+        this.updateGrabbedUnderFinger(this.lastDragClient.x, this.lastDragClient.y);
+      } else if (this.isMagnetDragging && cameraMoved) {
+        this.updateFingerMagnet(this.lastDragClient.x, this.lastDragClient.y);
+      }
     }
 
     // Smooth GTA-style slow-motion on IPPON game over
