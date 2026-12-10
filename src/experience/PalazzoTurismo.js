@@ -119,6 +119,62 @@ export class PalazzoTurismo {
       }),
     );
 
+    this.towerGlassMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0x4c746e,
+        roughness: 0.28,
+        metalness: 0.22,
+      }),
+    );
+
+    this.windowDarkMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0x434d54,
+        roughness: 0.36,
+        metalness: 0.16,
+      }),
+    );
+
+    this.foyerRoofGrayMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0x7e848a,
+        roughness: 0.88,
+        metalness: 0.04,
+      }),
+    );
+
+    this.facadeGrayMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xc9c0b5,
+        roughness: 0.88,
+        metalness: 0.0,
+      }),
+    );
+
+    this.cheekSandMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xd6b08e,
+        roughness: 0.88,
+        metalness: 0.0,
+      }),
+    );
+
+    this.railMetalMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0x8a9199,
+        roughness: 0.42,
+        metalness: 0.52,
+      }),
+    );
+
+    this.vestibuleWhiteMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xf6f3ee,
+        roughness: 0.72,
+        metalness: 0.02,
+      }),
+    );
+
     this.planterGreenMat = this.track(
       new THREE.MeshStandardMaterial({
         color: 0x6ea34c,
@@ -135,6 +191,22 @@ export class PalazzoTurismo {
     mesh.receiveShadow = true;
     this.group.add(mesh);
     return mesh;
+  }
+
+  addRailSegment(x1, y1, z1, x2, y2, z2, radius = 0.022) {
+    const p1 = new THREE.Vector3(x1, y1, z1);
+    const p2 = new THREE.Vector3(x2, y2, z2);
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const len = dir.length();
+    if (len < 0.001) return;
+    const mesh = new THREE.Mesh(
+      this.track(new THREE.CylinderGeometry(radius, radius, len, 6)),
+      this.railMetalMat,
+    );
+    mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    mesh.castShadow = true;
+    this.group.add(mesh);
   }
 
   buildCentralCoreAndCourt() {
@@ -232,33 +304,192 @@ export class PalazzoTurismo {
   }
 
   buildFrontFoyerAndGrandEntrance() {
-    // Wide terracotta Front Foyer (x: -7.2..7.2, z: 2.4..8.2, y_top = 2.05)
-    this.addBox(14.4, 2.05, 5.8, 0, 1.025, 5.3, this.terracottaWarmMat);
+    // 1. Wide Front Foyer Volume (x: -7.2..7.2, z: 2.4..8.2, y_top = 2.05)
+    // Warm stone-gray facade body + smooth cool-gray roof membrane + crisp cream parapet rim
+    this.addBox(14.4, 2.02, 5.8, 0, 1.01, 5.3, this.facadeGrayMat);
+    this.addBox(14.1, 0.04, 5.5, 0, 2.04, 5.3, this.foyerRoofGrayMat);
+
+    // Crisp light-cream parapet rim around all 4 edges of the foyer roof
+    this.addBox(14.44, 0.14, 0.18, 0, 2.1, 8.13, this.creamMat);
+    this.addBox(14.44, 0.14, 0.18, 0, 2.1, 2.47, this.creamMat);
+    this.addBox(0.18, 0.14, 5.8, -7.13, 2.1, 5.3, this.creamMat);
+    this.addBox(0.18, 0.14, 5.8, 7.13, 2.1, 5.3, this.creamMat);
+
+    // Subtle peach-terracotta architectural pilaster bands on the front facade
+    for (const px of [-6.95, -1.6, 1.6, 6.95]) {
+      this.addBox(0.42, 2.02, 0.08, px, 1.01, 8.21, this.terracottaPeachMat);
+    }
+    this.addBox(14.4, 0.08, 0.09, 0, 1.05, 8.21, this.terracottaPeachMat);
+
+    // Paired dark 2x2 mullioned upper-story windows on front foyer facade (z = 8.22)
+    const winXs = [-6.2, -5.45, -2.95, -2.25, 2.25, 2.95, 5.45, 6.2];
+    for (const wx of winXs) {
+      for (const wy of [1.56, 1.12]) {
+        // Skip lower row right behind the entrance landing
+        if (wy < 1.2 && Math.abs(wx) < 3.4) continue;
+        this.addBox(0.46, 0.34, 0.04, wx, wy, 8.22, this.windowDarkMat);
+        // Thin cream cross-mullions (2x2 panes)
+        this.addBox(0.03, 0.35, 0.05, wx, wy, 8.225, this.creamMat);
+        this.addBox(0.47, 0.03, 0.05, wx, wy, 8.225, this.creamMat);
+      }
+    }
+
+    // Continuous dark ground-floor moat window strip visible underneath the side bridges
+    for (const [sx, sw] of [[-4.8, 4.4], [4.8, 4.4]]) {
+      this.addBox(sw, 0.68, 0.04, sx, 0.42, 8.22, this.windowDarkMat);
+      const count = 9;
+      for (let i = 0; i <= count; i++) {
+        const mx = sx - sw * 0.5 + (i / count) * sw;
+        this.addBox(0.035, 0.7, 0.055, mx, 0.42, 8.225, this.creamMat);
+      }
+      this.addBox(sw, 0.035, 0.055, sx, 0.44, 8.225, this.creamMat);
+    }
 
     // Central white HVAC penthouse directly in front of the central square
     this.addBox(2.7, 0.56, 1.55, 0, 2.33, 2.55, this.creamMat);
 
-    // 2 symmetrical Front Foyer Towers framing the front edge (exact plan match!)
+    // 2. Two Symmetrical Front Foyer Towers (x = -4.2 and x = +4.2)
     for (const fx of [-4.2, 4.2]) {
-      this.addBox(1.55, 2.85, 2.75, fx, 1.425, 6.82, this.terracottaPeachMat);
-      this.addBox(0.55, 1.85, 0.25, fx, 1.25, 8.15, this.glassMat);
+      // Peach-terracotta plaster tower shaft
+      this.addBox(1.56, 2.86, 2.76, fx, 1.43, 6.82, this.terracottaPeachMat);
+      // Recessed gray rooftop deck + crisp white parapet rim + neat HVAC box
+      this.addBox(1.36, 0.05, 2.52, fx, 2.86, 6.82, this.foyerRoofGrayMat);
+      this.addBox(1.6, 0.14, 0.14, fx, 2.93, 8.14, this.creamMat);
+      this.addBox(1.6, 0.14, 0.14, fx, 2.93, 5.5, this.creamMat);
+      this.addBox(0.14, 0.14, 2.76, fx - 0.73, 2.93, 6.82, this.creamMat);
+      this.addBox(0.14, 0.14, 2.76, fx + 0.73, 2.93, 6.82, this.creamMat);
+      this.addBox(0.76, 0.2, 1.55, fx, 2.98, 6.82, this.foyerRoofGrayMat);
+
+      // Tall gridded teal-slate curtain-wall window on the front face (z = 8.22)
+      const gw = 1.04;
+      const gh = 1.58;
+      const gy = 1.72;
+      this.addBox(gw, gh, 0.05, fx, gy, 8.21, this.towerGlassMat);
+      // 4 vertical & 6 horizontal slim cream mullions
+      for (let c = -1.5; c <= 1.5; c += 1) {
+        this.addBox(0.03, gh + 0.02, 0.06, fx + c * (gw / 4), gy, 8.22, this.creamMat);
+      }
+      for (let r = 0; r <= 5; r++) {
+        const my = gy - gh * 0.5 + (r / 5) * gh;
+        this.addBox(gw + 0.02, 0.03, 0.06, fx, my, 8.22, this.creamMat);
+      }
     }
 
-    // Recessed entrance glass doors + crisp white cantilevered canopy
-    this.addBox(2.6, 0.95, 0.12, 0, 1.48, 8.22, this.glassMat);
-    this.addBox(2.2, 0.18, 1.15, 0, 1.98, 8.68, this.creamMat);
+    // 3. Sleek Low Flush Entrance Vestibule (NO overhanging roof blocking karatekas!)
+    // Sits neatly flush against the foyer wall (z: 8.2..8.68, y: 1.05..1.78)
+    const vestW = 2.36;
+    const vestD = 0.48;
+    const vestZ = 8.44;
+    this.addBox(vestW - 0.12, 0.66, vestD - 0.08, 0, 1.38, vestZ, this.windowDarkMat);
+    // Crisp white rectangular header frame + dark recessed flat cap
+    this.addBox(vestW, 0.14, vestD, 0, 1.74, vestZ, this.vestibuleWhiteMat);
+    this.addBox(vestW - 0.14, 0.03, vestD - 0.14, 0, 1.82, vestZ, this.foyerRoofGrayMat);
+    // Slim white vertical door mullions framing the glazed entrance bays
+    for (const mx of [-1.14, -0.76, -0.38, 0.0, 0.38, 0.76, 1.14]) {
+      this.addBox(0.055, 0.66, 0.06, mx, 1.38, 8.66, this.vestibuleWhiteMat);
+    }
+    this.addBox(0.06, 0.66, vestD, -1.14, 1.38, vestZ, this.vestibuleWhiteMat);
+    this.addBox(0.06, 0.66, vestD, 1.14, 1.38, vestZ, this.vestibuleWhiteMat);
 
-    // Elevated Entrance Bridge Landing (x: -1.75..1.75, z: 8.2..10.4, y = 1.05)
-    this.addBox(3.5, 1.05, 2.2, 0, 0.525, 9.3, this.stoneMat);
+    // 4. Elevated Entrance Landing (x: -2.05..2.05, z: 8.2..10.45, y = 1.05)
+    this.addBox(4.1, 0.16, 2.25, 0, 0.97, 9.325, this.stoneMat);
+    this.addBox(3.96, 0.89, 2.15, 0, 0.445, 9.325, this.cheekSandMat);
 
-    // Wide Monumental Grand Entrance Staircase / Walkable Ramp (z: 10.4 -> 13.4, y: 1.05 -> 0.0)
-    const steps = 10;
-    const startZ = 10.4;
-    const depth = 3.0;
-    const stepD = depth / steps;
-    for (let i = 0; i < steps; i++) {
-      const h = 1.05 * (1 - i / steps);
-      this.addBox(3.5, h, stepD + 0.02, 0, h * 0.5, startZ + (i + 0.5) * stepD, this.stoneMat);
+    // 5. Monumental 2-Flight Grand Staircase with Mid-Landing (z: 10.45..13.55, y: 1.05 -> 0.0)
+    // Upper flight: 5 crisp steps (z: 10.45..11.65, y: 1.05 -> 0.55)
+    const upperSteps = 5;
+    const uStartZ = 10.45;
+    const uDepth = 1.2;
+    const uStepD = uDepth / upperSteps;
+    for (let i = 0; i < upperSteps; i++) {
+      const h = THREE.MathUtils.lerp(1.05, 0.55, (i + 1) / upperSteps);
+      this.addBox(3.92, h, uStepD + 0.02, 0, h * 0.5, uStartZ + (i + 0.5) * uStepD, this.stoneMat);
+    }
+    // Mid-landing (z: 11.65..12.25, y = 0.55)
+    this.addBox(3.92, 0.55, 0.62, 0, 0.275, 11.95, this.stoneMat);
+    // Lower flight: 5 crisp steps (z: 12.25..13.55, y: 0.55 -> 0.0)
+    const lowerSteps = 5;
+    const lStartZ = 12.25;
+    const lDepth = 1.3;
+    const lStepD = lDepth / lowerSteps;
+    for (let i = 0; i < lowerSteps; i++) {
+      const h = THREE.MathUtils.lerp(0.55, 0.0, (i + 1) / lowerSteps);
+      if (h > 0.01) {
+        this.addBox(3.92, h, lStepD + 0.02, 0, h * 0.5, lStartZ + (i + 0.5) * lStepD, this.stoneMat);
+      }
+    }
+
+    // Sloping warm-sand side cheek walls flanking the staircase (x = ±2.0)
+    const cheekShape = new THREE.Shape();
+    cheekShape.moveTo(0, 0);
+    cheekShape.lineTo(3.15, 0);
+    cheekShape.lineTo(0, 1.05);
+    cheekShape.closePath();
+    const cheekGeo = this.track(
+      new THREE.ExtrudeGeometry(cheekShape, { depth: 0.14, bevelEnabled: false }),
+    );
+    cheekGeo.rotateY(-Math.PI * 0.5); // maps shape +X -> world +Z
+    for (const cx of [-1.96, 2.1]) {
+      const cheek = new THREE.Mesh(cheekGeo, this.cheekSandMat);
+      cheek.position.set(cx, 0, 10.45);
+      cheek.castShadow = true;
+      cheek.receiveShadow = true;
+      this.group.add(cheek);
+    }
+
+    // 4 Slim Architectural Metallic Handrails (outer left/right + 2 inner lane dividers)
+    const railH = 0.28;
+    const stairY = (z) => {
+      if (z <= 10.45) return 1.05;
+      if (z <= 11.65) return THREE.MathUtils.lerp(1.05, 0.55, (z - 10.45) / 1.2);
+      if (z <= 12.25) return 0.55;
+      return THREE.MathUtils.lerp(0.55, 0.0, (z - 12.25) / 1.3);
+    };
+    const railXs = [-2.0, -0.68, 0.68, 2.0];
+    for (const rx of railXs) {
+      const isOuter = Math.abs(rx) > 1.5;
+      const pts = isOuter
+        ? [9.85, 10.45, 11.65, 12.25, 13.5]
+        : [10.45, 11.65, 12.25, 13.5];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const z1 = pts[i];
+        const z2 = pts[i + 1];
+        this.addRailSegment(rx, stairY(z1) + railH, z1, rx, stairY(z2) + railH, z2, 0.02);
+      }
+      // Vertical balusters
+      const postCount = isOuter ? 8 : 6;
+      const zMin = pts[0];
+      const zMax = pts[pts.length - 1];
+      for (let p = 0; p <= postCount; p++) {
+        const pz = THREE.MathUtils.lerp(zMin, zMax, p / postCount);
+        const py = stairY(pz);
+        this.addRailSegment(rx, py, pz, rx, py + railH, pz, 0.015);
+      }
+    }
+
+    // 6. Elevated Side Walkways / Bridges off the Upper Entrance Landing (over recessed moat!)
+    // Right (East) bridge: connects entrance landing (x = 2.05) -> Concentric Terrace (x = 7.2) at y = 1.05
+    // Leaves crisp open moat gap (z: 8.2..8.95) in front of the foyer ground-floor windows!
+    this.addBox(5.15, 0.1, 0.82, 4.625, 1.0, 9.36, this.stoneMat);
+    this.addBox(5.15, 0.16, 0.78, 4.625, 0.87, 9.36, this.cheekSandMat);
+    // Corner connector linking the right bridge smoothly into the concentric-square terrace (x: 7.2..8.1, z: 8.2..9.77)
+    this.addBox(0.95, 0.1, 1.58, 7.65, 1.0, 8.98, this.stoneMat);
+    this.addBox(0.95, 0.95, 1.52, 7.65, 0.475, 8.98, this.cheekSandMat);
+
+    // Left (West) bridge: connects entrance landing (x = -2.05) -> left retaining terrace (x = -7.2) at y = 1.05
+    this.addBox(5.15, 0.1, 0.82, -4.625, 1.0, 9.36, this.stoneMat);
+    this.addBox(5.15, 0.16, 0.78, -4.625, 0.87, 9.36, this.cheekSandMat);
+    // Sloping sand retaining wall under the left end connecting cleanly down to the left lawn edge
+    this.addBox(4.6, 0.24, 0.62, -9.5, 0.52, 9.36, this.cheekSandMat);
+
+    // Slim metallic moat guardrails along the building-side inner edge (z = 8.98) of both side bridges
+    for (const [bx1, bx2] of [[-7.1, -2.05], [2.05, 7.15]]) {
+      this.addRailSegment(bx1, 1.05 + railH, 8.98, bx2, 1.05 + railH, 8.98, 0.018);
+      const bPosts = 8;
+      for (let i = 0; i <= bPosts; i++) {
+        const px = THREE.MathUtils.lerp(bx1, bx2, i / bPosts);
+        this.addRailSegment(px, 1.05, 8.98, px, 1.05 + railH, 8.98, 0.013);
+      }
     }
   }
 

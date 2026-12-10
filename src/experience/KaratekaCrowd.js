@@ -131,15 +131,22 @@ export function getSurfaceHeight(x, z) {
     return THREE.MathUtils.lerp(0.9, 0.0, t);
   }
 
-  // 11. Elevated Entrance Bridge Landing (y = 1.05) & Monumental Front Grand Stairs/Ramp (z: 10.4 -> 13.4)
-  if (lx >= -1.75 && lx <= 1.75 && lz >= 8.2 && lz <= 10.4) return 1.05;
-  if (lx >= -1.75 && lx <= 1.75 && lz >= 10.4 && lz <= 13.4) {
-    const t = THREE.MathUtils.clamp((lz - 10.4) / 3.0, 0, 1);
-    return THREE.MathUtils.lerp(1.05, 0.0, t);
+  // 11. Elevated Entrance Landing (y = 1.05), Side Walkways/Bridges (y = 1.05) & 2-Flight Grand Staircase
+  if (lx >= -2.05 && lx <= 2.05 && lz >= 8.2 && lz <= 10.45) return 1.05;
+  // Left & Right elevated side bridges over the front moat + corner connector to concentric terrace
+  if (lx >= -7.2 && lx <= 7.2 && lz >= 8.95 && lz <= 9.77) return 1.05;
+  if (lx >= 7.2 && lx <= 8.12 && lz >= 8.2 && lz <= 9.77) return 1.05;
+  // 2-Flight Grand Staircase with Mid-Landing (z: 10.45..13.55)
+  if (lx >= -2.05 && lx <= 2.05 && lz >= 10.45 && lz <= 13.55) {
+    if (lz <= 11.65) {
+      return THREE.MathUtils.lerp(1.05, 0.55, (lz - 10.45) / 1.2);
+    }
+    if (lz <= 12.25) return 0.55;
+    return THREE.MathUtils.lerp(0.55, 0.0, (lz - 12.25) / 1.3);
   }
 
   // 12. Raised green lawn beds (y = 0.04)
-  if (x >= 3.6 && x <= 18.0 && z >= 9.0 && z <= 14.4) return 0.04;
+  if (x >= 3.6 && x <= 18.0 && z >= 9.78 && z <= 14.4) return 0.04;
   if (x >= 13.4 && x <= 18.0 && z >= -13.2 && z <= 2.2) return 0.04;
 
   return 0.0;

@@ -118,17 +118,20 @@ export class JesoloDiorama {
     // 3. Large East Rectangular Park Lawn (x: 13.4..18.0, z: -13.2..2.2)
     addLawn(15.7, -5.5, 4.6, 15.4);
 
-    // 4. South-Right Big Green Lawn (x: 3.6..18.0, z: 9.0..14.4) + sculpted dark-green geometric edges
-    addLawn(10.8, 11.7, 14.4, 5.4);
-    addHedge(3.7, 9.1, 3.7, 14.3, 0.34, 0.26);
-    addHedge(3.7, 9.1, 6.2, 13.6, 0.34, 0.26);
-    addHedge(6.2, 13.6, 8.8, 13.6, 0.32, 0.26);
-    addHedge(17.7, 9.1, 17.7, 14.2, 0.36, 0.26);
+    // 4. South-Right Big Green Lawn (x: 3.6..18.0, z: 9.78..14.4) + sculpted dark-green geometric wedge matching close-up
+    addLawn(10.8, 12.09, 14.4, 4.62);
+    // Angled signature hedge wedge meeting the outer edge of the right side bridge
+    addHedge(3.6, 13.75, 5.75, 9.95, 0.42, 0.3);
+    addHedge(5.75, 9.95, 5.15, 13.65, 0.42, 0.3);
+    addHedge(5.15, 13.65, 8.85, 13.85, 0.36, 0.28);
+    // Small front accent hedge blocks along the plaza curb
+    addHedge(2.45, 14.15, 3.35, 14.15, 0.34, 0.24);
+    addHedge(17.7, 9.85, 17.7, 14.2, 0.36, 0.26);
 
-    // 5. South-Left Green Lawn under the Ferris Wheel (x: -15.4..-3.6, z: 9.0..14.4)
-    addLawn(-9.5, 11.7, 11.8, 5.4);
-    addHedge(-3.7, 9.1, -3.7, 14.3, 0.34, 0.26);
-    addHedge(-8.4, 9.2, -3.7, 12.2, 0.34, 0.26);
+    // 5. South-Left Green Lawn under the Ferris Wheel (x: -15.4..-3.6, z: 9.78..14.4)
+    addLawn(-9.5, 12.09, 11.8, 4.62);
+    addHedge(-3.7, 9.85, -3.7, 14.3, 0.34, 0.26);
+    addHedge(-8.4, 9.9, -3.7, 12.4, 0.34, 0.26);
   }
 
   buildTactileIndicators() {
