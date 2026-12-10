@@ -107,7 +107,7 @@ export function createPlazaTexture() {
   };
 
   drawSoftAO(0, -1.5, 13.5, 12.0, 0.18);
-  drawSoftAO(-9.6, 12.2, 4.4, 2.2, 0.2);
+  drawSoftAO(-16.2, 12.2, 4.4, 2.2, 0.2);
 
   return toTexture(canvas);
 }

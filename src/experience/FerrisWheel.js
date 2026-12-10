@@ -8,7 +8,8 @@ import * as THREE from 'three';
 export class FerrisWheel {
   constructor() {
     this.group = new THREE.Group();
-    this.group.position.set(-9.6, 0, 12.2);
+    // Positioned far-left so zero playable karatekas can ever be occluded behind the wheel from the camera view
+    this.group.position.set(-16.2, 0, 12.2);
     this.group.rotation.y = 0;
 
     this.hubY = 4.25;

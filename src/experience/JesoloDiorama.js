@@ -157,8 +157,8 @@ export class JesoloDiorama {
     addHedge(12.45, 10.35, 13.45, 10.35, 0.34, 0.28);
     addHedge(17.7, 9.85, 17.7, 14.2, 0.36, 0.26);
 
-    // 5. South-Left Green Lawn under the Ferris Wheel (x: -15.4..-3.6, z: 9.78..14.4)
-    addLawn(-9.5, 12.09, 11.8, 4.62);
+    // 5. South-Left Green Lawn under the Ferris Wheel (x: -18.0..-3.6, z: 9.78..14.4)
+    addLawn(-10.8, 12.09, 14.4, 4.62);
     addHedge(-3.7, 9.85, -3.7, 14.3, 0.34, 0.26);
     addHedge(-8.4, 9.9, -3.7, 12.4, 0.34, 0.26);
   }

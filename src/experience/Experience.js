@@ -248,7 +248,9 @@ export class Experience {
 
   updateFingerMagnet(clientX, clientY) {
     if (this.followedIndex < 0) return;
-    const surfaceHit = this.raycastLandingSurface(clientX, clientY);
+    // Offset slightly upward on screen so the user's finger never covers the selected karateka!
+    const fingerOffsetPx = Math.min(68, Math.max(46, window.innerHeight * 0.068));
+    const surfaceHit = this.raycastLandingSurface(clientX, clientY - fingerOffsetPx);
     if (!surfaceHit) return;
     this.crowd.setMagnet(true, surfaceHit.x, surfaceHit.z);
   }
