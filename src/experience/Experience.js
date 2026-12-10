@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { JesoloDiorama } from './JesoloDiorama.js';
-import { KaratekaCrowd } from './KaratekaCrowd.js';
+import { KaratekaCrowd, getSurfaceNormal } from './KaratekaCrowd.js';
 import { Atmosphere } from './Atmosphere.js';
 
 // Clean front-right 3/4 view showcasing the ramp, front hall, 3-sided central square, right hall & left Wheel
@@ -94,12 +94,16 @@ export class Experience {
       transparent: true,
       opacity: 0.78,
       depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
     });
 
     this.followBeacon = new THREE.Mesh(ringGeo, this.followBeaconMat);
     this.followBeacon.visible = false;
     this.scene.add(this.followBeacon);
     this.beaconDisposables.push(ringGeo, this.followBeaconMat);
+    this._surfaceNormal = new THREE.Vector3(0, 1, 0);
 
     this.atmosphere = new Atmosphere(this.scene, this.renderer, this.diorama);
 
@@ -202,12 +206,14 @@ export class Experience {
     const fz = surfaceHit ? surfaceHit.z : this.crowd.grabTargetZ;
 
     const landing = this.crowd.dragGrabbedKarateka(fx, fz);
+    getSurfaceNormal(landing.x, landing.z, this._surfaceNormal);
     this.diorama.setMagnetIndicator(
       true,
       landing.x,
       landing.z,
       this.grabbedColor,
       landing.y,
+      this._surfaceNormal,
     );
   }
 
@@ -297,12 +303,14 @@ export class Experience {
 
         const grabInfo = this.crowd.grabKarateka(pickedIdx);
         this.grabbedColor = grabInfo.isAo ? 0x2463d8 : 0xd93838;
+        getSurfaceNormal(grabInfo.x, grabInfo.z, this._surfaceNormal);
         this.diorama.setMagnetIndicator(
           true,
           grabInfo.x,
           grabInfo.z,
           this.grabbedColor,
           grabInfo.y,
+          this._surfaceNormal,
         );
 
         // Swoop into macro close-up centered smoothly around the grabbed karateka for precision placement!
@@ -559,11 +567,17 @@ export class Experience {
       const teamHex = isAo ? 0x246ef0 : 0xe62028;
       this.followBeaconMat.color.setHex(teamHex);
       this.followBeacon.visible = true;
-      this.followBeacon.position.set(
+      const n = getSurfaceNormal(
         this._followPos.x,
-        this._followPos.y + 0.035,
         this._followPos.z,
+        this._surfaceNormal,
       );
+      this.followBeacon.position.set(
+        this._followPos.x + n.x * 0.04,
+        this._followPos.y + n.y * 0.04,
+        this._followPos.z + n.z * 0.04,
+      );
+      this.followBeacon.quaternion.setFromUnitVectors(WORLD_UP, n);
       const pulse = 1 + Math.sin(this.elapsed * 5.0) * 0.05;
       this.followBeacon.scale.setScalar(pulse);
 

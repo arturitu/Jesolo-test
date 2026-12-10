@@ -11,21 +11,22 @@ const PZ = -0.8;
 // No isolated towers — clean open playable levels!
 const TOWERS = [];
 
-// Clean, well-spaced combat territories across the 4 pavilion areas & open plazas (generous minimums!)
+// Clean, well-spaced combat territories across all pavilion areas & open plazas (generous minimums!)
 const ZONES = [
   // 1. Big central square arena + 3 wide playable stand terraces
   { name: 'central-square', minX: PX - 1.9, maxX: PX + 1.9, minZ: PZ - 2.5, maxZ: PZ + 0.75 },
   { name: 'left-stand', minX: PX - 4.4, maxX: PX - 2.4, minZ: PZ - 3.8, maxZ: PZ + 0.75 },
   { name: 'back-stand', minX: PX - 3.2, maxX: PX + 3.2, minZ: PZ - 4.7, maxZ: PZ - 3.05 },
   { name: 'right-stand', minX: PX + 2.4, maxX: PX + 4.4, minZ: PZ - 3.8, maxZ: PZ + 0.75 },
-  // 2. Front hall deck
-  { name: 'front-hall', minX: PX - 3.0, maxX: PX + 3.0, minZ: PZ + 1.2, maxZ: PZ + 2.8 },
+  // 2. Front hall deck & concentric-square terrace hall
+  { name: 'front-hall', minX: PX - 3.1, maxX: PX + 0.5, minZ: PZ + 1.2, maxZ: PZ + 2.8 },
+  { name: 'concentric-hall', minX: PX + 1.1, maxX: PX + 4.45, minZ: PZ + 1.25, maxZ: PZ + 3.7 },
   // 3. Minimalist right side hall roof
-  { name: 'right-hall', minX: PX + 5.05, maxX: PX + 7.0, minZ: PZ - 2.3, maxZ: PZ + 2.7 },
+  { name: 'right-hall', minX: PX + 5.05, maxX: PX + 7.0, minZ: PZ - 2.3, maxZ: PZ + 2.2 },
   // 4. Open ground plazas & continuous green lawns (strictly in front/right of the left Ferris Wheel!)
   { name: 'wheel-forecourt', minX: -9.0, maxX: -3.2, minZ: 2.8, maxZ: 6.8 },
   { name: 'front-plaza', minX: -2.8, maxX: 1.6, minZ: 5.4, maxZ: 7.0 },
-  { name: 'front-right-lawn', minX: 2.0, maxX: 7.4, minZ: 3.6, maxZ: 6.9 },
+  { name: 'front-right-lawn', minX: 2.0, maxX: 7.4, minZ: 3.8, maxZ: 6.9 },
   { name: 'right-plaza', minX: 7.8, maxX: 10.4, minZ: -3.8, maxZ: 5.8 },
 ];
 
@@ -41,7 +42,7 @@ function isBlockedGround(x, z) {
 }
 
 /**
- * Clean, gameplay-optimized analytical surface height for the 4 pavilion pieces + flat park ground.
+ * Clean, gameplay-optimized analytical surface height for all pavilion pieces, ramps & flat park ground.
  */
 export function getSurfaceHeight(x, z) {
   const lx = x - PX;
@@ -63,34 +64,56 @@ export function getSurfaceHeight(x, z) {
   }
 
   // 3. Minimalist Right Side Hall roof (y = 1.49)
-  if (lx >= 4.82 && lx <= 7.22 && lz >= -2.6 && lz <= 3.0) {
+  if (lx >= 4.82 && lx <= 7.22 && lz >= -2.6 && lz <= 2.55) {
     return 1.49;
   }
 
-  // 4. Front Hall flat deck (y = 1.43)
-  if (lx >= -3.4 && lx <= 3.4 && lz >= 1.0 && lz <= 3.0) {
+  // 4. Front Hall flat deck behind the entrance (y = 1.43)
+  if (lx >= -3.4 && lx <= 0.8 && lz >= 1.0 && lz <= 3.0) {
     return 1.43;
   }
 
-  // 5. Generous 1.0m Entrance threshold landing outside pavilion doors (y = 0.62)
+  // 5. Concentric-Square Flat-Roofed Hall between entrance & right hall (y = 0.62)
+  if (lx >= 0.8 && lx <= 4.76 && lz >= 1.0 && lz <= 4.0) {
+    return 0.62;
+  }
+
+  // 6. Generous 1.0m Entrance threshold landing outside pavilion doors (y = 0.62)
   if (lx >= -2.0 && lx <= 0.8 && lz >= 3.0 && lz <= 4.0) {
     return 0.62;
   }
 
-  // 6. Lateral ramp DESCENDING left-to-right from entrance landing (lx=0.8, y=0.62) to ground (lx=4.6, y=0.0)
-  if (lx >= 0.8 && lx <= 4.6 && lz >= 3.0 && lz <= 4.0) {
-    const t = THREE.MathUtils.clamp((lx - 0.8) / 3.8, 0, 1);
+  // 7. Lateral ramp DESCENDING left-to-right from concentric hall (lx=4.76, y=0.62) to ground (lx=6.4, y=0.0)
+  if (lx >= 4.76 && lx <= 6.4 && lz >= 2.6 && lz <= 4.0) {
+    const t = THREE.MathUtils.clamp((lx - 4.76) / 1.64, 0, 1);
     return THREE.MathUtils.lerp(0.62, 0.0, t);
   }
 
-  // 7. Wide Smooth Front Entrance Ramp climbing from plaza (lz=6.1, y=0) to entrance landing (lz=4.0, y=0.62)
+  // 8. Wide Smooth Front Entrance Ramp climbing from plaza (lz=6.1, y=0) to entrance landing (lz=4.0, y=0.62)
   if (lx >= -2.0 && lx <= 0.8 && lz >= 4.0 && lz <= 6.1) {
     const t = THREE.MathUtils.clamp((lz - 4.0) / 2.1, 0, 1);
     return THREE.MathUtils.lerp(0.62, 0.0, t);
   }
 
-  // 8. Completely flat ground plaza & park grass
+  // 9. Completely flat ground plaza & park grass
   return 0.0;
+}
+
+/**
+ * Computes the exact analytical surface normal at world (x, z) so ground/ramp rings
+ * tilt to hug ANY slope cleanly with zero clipping (while ignoring vertical cliff walls).
+ */
+export function getSurfaceNormal(x, z, outVec = new THREE.Vector3()) {
+  const eps = 0.08;
+  const hL = getSurfaceHeight(x - eps, z);
+  const hR = getSurfaceHeight(x + eps, z);
+  const hD = getSurfaceHeight(x, z - eps);
+  const hU = getSurfaceHeight(x, z + eps);
+
+  const dx = Math.abs(hR - hL) < 0.32 ? (hR - hL) / (2 * eps) : 0;
+  const dz = Math.abs(hU - hD) < 0.32 ? (hU - hD) / (2 * eps) : 0;
+
+  return outVec.set(-dx, 1, -dz).normalize();
 }
 
 const SHADER_HELPERS = /* glsl */ `
@@ -632,7 +655,7 @@ export class KaratekaCrowd {
         this.headYaw[i] = angleDiff(this.heading[i], 0.44);
         this.lookArray[i * 4 + 3] = this.headYaw[i];
         this.scale[i] = 1.24;
-        this.zoneIdx[i] = 7;
+        this.zoneIdx[i] = 8;
         this.velX[i] = 0;
         this.velZ[i] = 0;
         continue;

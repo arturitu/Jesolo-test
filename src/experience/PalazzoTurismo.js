@@ -1,13 +1,21 @@
 import * as THREE from 'three';
-import { createArenaFloorTexture } from './TextureFactory.js';
+import {
+  createArenaFloorTexture,
+  createConcentricSquareRoofTexture,
+  createSlateRoofTexture,
+  createStandsTexture,
+  createTerracottaPlasterTexture,
+  createTravertineRampTexture,
+} from './TextureFactory.js';
 
 /**
- * Clean, gameplay-first pastel pavilion with generous walkable minimums:
- * 1. Entrada en rampa -> amplio rellano (1.0m deep) -> entrada real al pabellón (puertas + marquesina)
- * 2. Rampa lateral derecha: BAJA suavemente de izquierda (y=0.62) a derecha (y=0.0) hacia la nave derecha
- * 3. Nave frontal amplia (techo plano limpio)
- * 4. Cuadrado grande detrás con gradas cerradas a 3 caras (3 amplias terrazas de grada >= 0.82m de ancho para combates cómodos)
- * 5. Nave a la derecha minimalista (volumen limpio sin ruido)
+ * Clean, gameplay-first pastel pavilion with rich tactile textures and generous walkable minimums:
+ * 1. Entrada en rampa -> amplio rellano (1.0m) -> entrada real al pabellón (puertas + marquesina)
+ * 2. Nave frontal (detrás de la entrada)
+ * 3. Nave plana con cuadrados concéntricos entre la entrada y la nave derecha (al mismo nivel del rellano!)
+ *    + rampa lateral bajando de izquierda a derecha hacia la plaza derecha
+ * 4. Cuadrado grande detrás con gradas cerradas a 3 caras (3 terrazas anchas jugables)
+ * 5. Nave a la derecha minimalista
  */
 export class PalazzoTurismo {
   constructor() {
@@ -18,6 +26,7 @@ export class PalazzoTurismo {
     this.initMaterials();
     this.buildEntranceRampAndPortal();
     this.buildFrontHall();
+    this.buildConcentricSquareHallAndSideRamp();
     this.buildCentralSquareAndPlayableStands();
     this.buildMinimalRightHall();
   }
@@ -29,10 +38,16 @@ export class PalazzoTurismo {
 
   initMaterials() {
     const arenaTex = this.track(createArenaFloorTexture());
+    const concentricTex = this.track(createConcentricSquareRoofTexture());
+    const terracottaTex = this.track(createTerracottaPlasterTexture());
+    const travertineTex = this.track(createTravertineRampTexture());
+    const slateTex = this.track(createSlateRoofTexture());
+    const standsTex = this.track(createStandsTexture());
 
     this.terracottaMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xdfa386,
+        map: terracottaTex,
+        color: 0xffffff,
         roughness: 0.9,
         metalness: 0.0,
       }),
@@ -40,7 +55,8 @@ export class PalazzoTurismo {
 
     this.terracottaShadeMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xc98b6d,
+        map: terracottaTex,
+        color: 0xead5ca,
         roughness: 0.92,
         metalness: 0.0,
       }),
@@ -48,7 +64,8 @@ export class PalazzoTurismo {
 
     this.creamMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xf2ebe0,
+        map: standsTex,
+        color: 0xfffcf7,
         roughness: 0.86,
         metalness: 0.0,
       }),
@@ -56,7 +73,8 @@ export class PalazzoTurismo {
 
     this.stoneMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xeae2d5,
+        map: travertineTex,
+        color: 0xffffff,
         roughness: 0.88,
         metalness: 0.0,
       }),
@@ -64,7 +82,8 @@ export class PalazzoTurismo {
 
     this.slateRoofMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0x6b737f,
+        map: slateTex,
+        color: 0xffffff,
         roughness: 0.92,
         metalness: 0.02,
       }),
@@ -78,9 +97,18 @@ export class PalazzoTurismo {
       }),
     );
 
+    this.concentricRoofMat = this.track(
+      new THREE.MeshStandardMaterial({
+        map: concentricTex,
+        roughness: 0.88,
+        metalness: 0.0,
+      }),
+    );
+
     this.standStepMat = this.track(
       new THREE.MeshStandardMaterial({
-        color: 0xe9dfd2,
+        map: standsTex,
+        color: 0xf4ece2,
         roughness: 0.88,
         metalness: 0.0,
       }),
@@ -98,14 +126,9 @@ export class PalazzoTurismo {
   }
 
   /**
-   * 1. Entrada en rampa + rellano amplio + puerta de entrada + rampa lateral DESCENDENTE izda -> dcha:
-   * - Generous flat threshold landing (2.8 x 1.0 at y = 0.62, lz = 3.0..4.0)
-   * - Wide front ramp climbing from plaza (lz = 6.1, y = 0) up to landing (lz = 4.0, y = 0.62)
-   * - Lateral ramp on the right side of the landing DESCENDING left-to-right from (lx = 0.8, y = 0.62)
-   *   down to ground level (lx = 4.6, y = 0.0) right in front of the right hall!
+   * 1. Entrada en rampa + rellano amplio (2.8 x 1.0 a y = 0.62) + puerta de entrada al pabellón
    */
   buildEntranceRampAndPortal() {
-    // Generous flat landing directly outside the entrance doors (y = 0.62, lz = 3.0..4.0)
     const landing = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(2.8, 0.62, 1.0)),
       this.stoneMat,
@@ -135,7 +158,6 @@ export class PalazzoTurismo {
     ramp.receiveShadow = true;
     this.group.add(ramp);
 
-    // Left-edge subtle curb on the landing
     const leftCurb = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(0.14, 0.1, 1.02)),
       this.creamMat,
@@ -182,73 +204,85 @@ export class PalazzoTurismo {
     canopy.castShadow = true;
     canopy.receiveShadow = true;
     this.group.add(canopy);
-
-    // === Lateral Ramp DESCENDING from Left (lx=0.8, y=0.62) to Right (lx=4.6, y=0.0) toward the Right Hall ===
-    const sideRampShape = new THREE.Shape();
-    sideRampShape.moveTo(0, 0);
-    sideRampShape.lineTo(3.8, 0);
-    sideRampShape.lineTo(0, 0.62);
-    sideRampShape.closePath();
-
-    const sideRampGeo = this.track(
-      new THREE.ExtrudeGeometry(sideRampShape, {
-        depth: 1.0,
-        bevelEnabled: false,
-      }),
-    );
-    const sideRamp = new THREE.Mesh(sideRampGeo, this.stoneMat);
-    // Extrude spans +Z [0..1.0] -> placed at lz = 3.0..4.0, lx = 0.8..4.6, descending y = 0.62 -> 0.0!
-    sideRamp.position.set(0.8, 0, 3.0);
-    sideRamp.castShadow = true;
-    sideRamp.receiveShadow = true;
-    this.group.add(sideRamp);
-
-    // Subtle cream front curb descending along the lateral ramp
-    const sideCurbShape = new THREE.Shape();
-    sideCurbShape.moveTo(0, 0.62);
-    sideCurbShape.lineTo(3.8, 0.0);
-    sideCurbShape.lineTo(3.8, 0.08);
-    sideCurbShape.lineTo(0, 0.7);
-    sideCurbShape.closePath();
-    const sideCurbGeo = this.track(
-      new THREE.ExtrudeGeometry(sideCurbShape, {
-        depth: 0.1,
-        bevelEnabled: false,
-      }),
-    );
-    const sideCurb = new THREE.Mesh(sideCurbGeo, this.creamMat);
-    sideCurb.position.set(0.8, 0, 3.92);
-    sideCurb.castShadow = true;
-    this.group.add(sideCurb);
   }
 
   /**
-   * 2. Nave frontal: wide, clean flat-roofed front hall (lx: -3.4..3.4, lz: 1.0..3.0, y_top = 1.43)
+   * 2. Nave frontal: clean flat-roofed front hall directly behind the entrance portal
+   * (lx: -3.4..0.8, lz: 1.0..3.0, y_top = 1.43)
    */
   buildFrontHall() {
     const body = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(6.8, 1.38, 2.0)),
+      this.track(new THREE.BoxGeometry(4.2, 1.38, 2.0)),
       this.terracottaMat,
     );
-    body.position.set(0, 0.69, 2.0);
+    body.position.set(-1.3, 0.69, 2.0);
     body.castShadow = true;
     body.receiveShadow = true;
     this.group.add(body);
 
     const roof = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(6.9, 0.06, 2.08)),
+      this.track(new THREE.BoxGeometry(4.28, 0.06, 2.08)),
       this.slateRoofMat,
     );
-    roof.position.set(0, 1.4, 2.0);
+    roof.position.set(-1.3, 1.4, 2.0);
     roof.receiveShadow = true;
     this.group.add(roof);
   }
 
   /**
-   * 3. Cuadrado grande detrás con gradas cerradas a 3 caras:
-   * - Big central square arena at y = 1.66 (4.4 x 3.8)
-   * - 3 WIDE playable stepped stand terraces (0.82m wide each on Left/Right, 0.72m deep on Back)
-   *   so karatekas have generous minimum space to stand, duel & be dropped comfortably!
+   * 3. Nave intermedia con tejado plano de cuadrados concéntricos (entre la entrada y la nave derecha!)
+   * - Flush with the entrance landing at y = 0.62 (lx: 0.8..4.76, lz: 1.0..4.0) so karatekas walk seamlessly across!
+   * - Descending lateral ramp on its right flank (lx: 4.76..6.4, lz: 2.6..4.0) going from y = 0.62 down to y = 0.0!
+   */
+  buildConcentricSquareHallAndSideRamp() {
+    const hallBody = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(3.96, 0.62, 3.0)),
+      this.terracottaMat,
+    );
+    hallBody.position.set(2.78, 0.31, 2.5);
+    hallBody.castShadow = true;
+    hallBody.receiveShadow = true;
+    this.group.add(hallBody);
+
+    const roofTop = new THREE.Mesh(
+      this.track(new THREE.PlaneGeometry(3.76, 2.8)),
+      this.concentricRoofMat,
+    );
+    roofTop.rotation.x = -Math.PI * 0.5;
+    roofTop.position.set(2.78, 0.625, 2.5);
+    roofTop.receiveShadow = true;
+    this.group.add(roofTop);
+
+    // Subtle cream trim framing the front edge of the concentric-square hall
+    const frontRim = new THREE.Mesh(
+      this.track(new THREE.BoxGeometry(3.98, 0.08, 0.12)),
+      this.creamMat,
+    );
+    frontRim.position.set(2.78, 0.65, 3.96);
+    this.group.add(frontRim);
+
+    // Lateral ramp DESCENDING left-to-right from the concentric hall (lx=4.76, y=0.62) down to ground (lx=6.4, y=0.0)
+    const sideRampShape = new THREE.Shape();
+    sideRampShape.moveTo(0, 0);
+    sideRampShape.lineTo(1.64, 0);
+    sideRampShape.lineTo(0, 0.62);
+    sideRampShape.closePath();
+
+    const sideRampGeo = this.track(
+      new THREE.ExtrudeGeometry(sideRampShape, {
+        depth: 1.4,
+        bevelEnabled: false,
+      }),
+    );
+    const sideRamp = new THREE.Mesh(sideRampGeo, this.stoneMat);
+    sideRamp.position.set(4.76, 0, 2.6);
+    sideRamp.castShadow = true;
+    sideRamp.receiveShadow = true;
+    this.group.add(sideRamp);
+  }
+
+  /**
+   * 4. Cuadrado grande detrás con gradas cerradas a 3 caras (3 terrazas anchas jugables)
    */
   buildCentralSquareAndPlayableStands() {
     const base = new THREE.Mesh(
@@ -269,18 +303,16 @@ export class PalazzoTurismo {
     arenaFloor.receiveShadow = true;
     this.group.add(arenaFloor);
 
-    // 3 generous playable stand terraces (wide enough for clean 1v1 duels & fingertip drops!)
     const tiers = 3;
-    const sideTierW = 0.82; // 3 * 0.82 = 2.46 wide side stands!
-    const backTierD = 0.72; // 3 * 0.72 = 2.16 deep back stand!
-    const tierH = 0.34;     // 3 * 0.34 = 1.02 rise (y = 1.65 -> 2.67)
+    const sideTierW = 0.82;
+    const backTierD = 0.72;
+    const tierH = 0.34;
 
     for (let t = 0; t < tiers; t++) {
       const h = (t + 1) * tierH;
       const yCenter = 1.65 + h * 0.5;
       const mat = t % 2 === 0 ? this.standStepMat : this.creamMat;
 
-      // Left wide stand terrace (-X: -2.2 outward to -4.66)
       const lx = -2.2 - (t + 0.5) * sideTierW;
       const sideLen = 3.8 + (t + 1) * backTierD;
       const sideZCenter = 1.0 - sideLen * 0.5;
@@ -293,7 +325,6 @@ export class PalazzoTurismo {
       leftStep.receiveShadow = true;
       this.group.add(leftStep);
 
-      // Right wide stand terrace (+X: +2.2 outward to +4.66)
       const rx = 2.2 + (t + 0.5) * sideTierW;
       const rightStep = new THREE.Mesh(
         this.track(new THREE.BoxGeometry(sideTierW + 0.01, h, sideLen)),
@@ -304,7 +335,6 @@ export class PalazzoTurismo {
       rightStep.receiveShadow = true;
       this.group.add(rightStep);
 
-      // Back wide stand terrace (-Z: -2.8 backward to -4.96)
       const bz = -2.8 - (t + 0.5) * backTierD;
       const backW = 4.4 + (t + 1) * sideTierW * 2;
       const backStep = new THREE.Mesh(
@@ -317,7 +347,6 @@ export class PalazzoTurismo {
       this.group.add(backStep);
     }
 
-    // Solid warm terracotta outer enclosure walls closing the 3 outer faces of the stands!
     const wallH = tiers * tierH + 0.14;
     const wallY = 1.65 + wallH * 0.5;
 
@@ -348,7 +377,6 @@ export class PalazzoTurismo {
     backWall.receiveShadow = true;
     this.group.add(backWall);
 
-    // Clean cream coping trim crowning the 3-sided enclosure
     const copingY = 1.65 + wallH + 0.03;
     const leftCap = new THREE.Mesh(
       this.track(new THREE.BoxGeometry(0.26, 0.06, 6.22)),
@@ -373,23 +401,24 @@ export class PalazzoTurismo {
   }
 
   /**
-   * 4. Nave a la derecha minimalista (lx: 4.82..7.22, lz: -2.6..3.0, y_top = 1.49)
+   * 5. Nave a la derecha minimalista (lx: 4.82..7.22, lz: -2.6..2.5, y_top = 1.49)
+   * Stops cleanly at lz = 2.5 to leave room for the descending lateral ramp at lz = 2.6..4.0!
    */
   buildMinimalRightHall() {
     const body = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(2.4, 1.42, 5.6)),
+      this.track(new THREE.BoxGeometry(2.4, 1.42, 5.1)),
       this.terracottaMat,
     );
-    body.position.set(6.02, 0.71, 0.2);
+    body.position.set(6.02, 0.71, -0.05);
     body.castShadow = true;
     body.receiveShadow = true;
     this.group.add(body);
 
     const roofCap = new THREE.Mesh(
-      this.track(new THREE.BoxGeometry(2.48, 0.08, 5.68)),
+      this.track(new THREE.BoxGeometry(2.48, 0.08, 5.18)),
       this.creamMat,
     );
-    roofCap.position.set(6.02, 1.45, 0.2);
+    roofCap.position.set(6.02, 1.45, -0.05);
     roofCap.castShadow = true;
     roofCap.receiveShadow = true;
     this.group.add(roofCap);

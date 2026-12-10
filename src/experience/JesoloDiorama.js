@@ -62,21 +62,41 @@ export class JesoloDiorama {
   }
 
   buildTactileIndicators() {
-    // Crisp drop-target ring projected ONLY while actively grabbing/dragging a karateka
-    const magGeo = this.track(new THREE.RingGeometry(0.3, 0.44, 32));
+    this._ringUp = new THREE.Vector3(0, 1, 0);
+
+    // Crisp drop-target ring projected ONLY while actively grabbing/dragging a karateka,
+    // aligned to the exact surface normal so it hugs ramps cleanly without ever clipping!
+    const magGeo = this.track(new THREE.RingGeometry(0.28, 0.4, 32));
     magGeo.rotateX(-Math.PI * 0.5);
     this.magnetRingMat = this.track(
       new THREE.MeshBasicMaterial({
         color: 0xebb962,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.86,
         depthWrite: false,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
       }),
     );
     this.magnetRing = new THREE.Mesh(magGeo, this.magnetRingMat);
     this.magnetRing.position.y = 0.05;
     this.magnetRing.visible = false;
     this.group.add(this.magnetRing);
+
+    // Subtle vertical plumb-line connecting the lifted karateka to the exact landing spot on ramps/roofs
+    const lineGeo = this.track(new THREE.CylinderGeometry(0.012, 0.012, 0.56, 6));
+    this.dropLineMat = this.track(
+      new THREE.MeshBasicMaterial({
+        color: 0xebb962,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      }),
+    );
+    this.dropLine = new THREE.Mesh(lineGeo, this.dropLineMat);
+    this.dropLine.visible = false;
+    this.group.add(this.dropLine);
   }
 
   buildConfettiPool() {
@@ -219,11 +239,17 @@ export class JesoloDiorama {
     this.wheel.triggerSpinBoost();
   }
 
-  setMagnetIndicator(visible, x = 0, z = 0, colorHex = 0xebb962, y = 0) {
+  setMagnetIndicator(visible, x = 0, z = 0, colorHex = 0xebb962, y = 0, normal = null) {
     this.magnetRing.visible = visible;
+    this.dropLine.visible = visible;
     if (visible) {
-      this.magnetRing.position.set(x, y + 0.05, z);
+      const n = normal || this._ringUp;
+      this.magnetRing.position.set(x + n.x * 0.04, y + n.y * 0.04, z + n.z * 0.04);
+      this.magnetRing.quaternion.setFromUnitVectors(this._ringUp, n);
       this.magnetRingMat.color.setHex(colorHex);
+
+      this.dropLine.position.set(x, y + 0.3, z);
+      this.dropLineMat.color.setHex(colorHex);
     }
   }
 
