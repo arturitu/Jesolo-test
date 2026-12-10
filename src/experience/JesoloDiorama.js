@@ -115,8 +115,34 @@ export class JesoloDiorama {
     addLawn(-14.6, 1.4, 1.4, 4.4);
     addLawn(-14.6, 6.2, 2.2, 2.8);
 
-    // 3. Large East Rectangular Park Lawn (x: 13.4..18.0, z: -13.2..2.2)
+    // 3. Large East Rectangular Park Lawn (x: 13.4..18.0, z: -13.2..2.2) + sculpted SW curved hedge & architectural ground details
     addLawn(15.7, -5.5, 4.6, 15.4);
+    // Curved dark-green accent hedge framing the SW corner of the East lawn next to the access ramp
+    addHedge(13.65, 2.02, 14.35, 2.02, 0.34, 0.28);
+    addHedge(14.35, 2.02, 14.68, 1.62, 0.34, 0.28);
+    addHedge(14.68, 1.62, 14.55, 1.15, 0.34, 0.28);
+    addHedge(14.55, 1.15, 14.05, 0.96, 0.34, 0.28);
+    // Crisp square stone-rimmed light-well / planter & small light-gray utility cube on East lawn
+    const stoneTrimMat = this.track(
+      new THREE.MeshStandardMaterial({
+        color: 0xd9d2c7,
+        roughness: 0.9,
+        metalness: 0.0,
+      }),
+    );
+    const wellRim = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.92, 0.14, 0.92)), stoneTrimMat);
+    wellRim.position.set(15.35, 0.08, 0.25);
+    wellRim.castShadow = true;
+    wellRim.receiveShadow = true;
+    this.group.add(wellRim);
+    const wellInner = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.68, 0.06, 0.68)), grassMat);
+    wellInner.position.set(15.35, 0.13, 0.25);
+    this.group.add(wellInner);
+    const bollard = new THREE.Mesh(this.track(new THREE.BoxGeometry(0.28, 0.3, 0.28)), stoneTrimMat);
+    bollard.position.set(16.25, 0.17, -2.55);
+    bollard.castShadow = true;
+    bollard.receiveShadow = true;
+    this.group.add(bollard);
 
     // 4. South-Right Big Green Lawn (x: 3.6..18.0, z: 9.78..14.4) + sculpted dark-green geometric wedge matching close-up
     addLawn(10.8, 12.09, 14.4, 4.62);
@@ -126,6 +152,9 @@ export class JesoloDiorama {
     addHedge(5.15, 13.65, 8.85, 13.85, 0.36, 0.28);
     // Small front accent hedge blocks along the plaza curb
     addHedge(2.45, 14.15, 3.35, 14.15, 0.34, 0.24);
+    // Sculpted curved dark-green hedge wrapping the East edge of the concentric-terrace forecourt
+    addHedge(11.95, 9.95, 12.45, 10.35, 0.34, 0.28);
+    addHedge(12.45, 10.35, 13.45, 10.35, 0.34, 0.28);
     addHedge(17.7, 9.85, 17.7, 14.2, 0.36, 0.26);
 
     // 5. South-Left Green Lawn under the Ferris Wheel (x: -15.4..-3.6, z: 9.78..14.4)

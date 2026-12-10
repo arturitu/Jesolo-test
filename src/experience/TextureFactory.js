@@ -182,18 +182,33 @@ export function createConcentricSquareRoofTexture() {
   const size = 512;
   const { canvas, ctx } = makeCanvas(size, size);
 
-  ctx.fillStyle = '#e7dfd3';
+  // Clean light architectural stone paving base
+  ctx.fillStyle = '#e8e3dc';
   ctx.fillRect(0, 0, size, size);
 
+  // Subtle matte stone grain
+  for (let i = 0; i < 900; i++) {
+    const hx = Math.abs((Math.sin(i * 63.17) * 43758.5453) % 1);
+    const hy = Math.abs((Math.sin(i * 17.83 + 2.1) * 23421.631) % 1);
+    ctx.fillStyle =
+      i % 2 === 0 ? 'rgba(255, 255, 255, 0.16)' : 'rgba(90, 84, 78, 0.06)';
+    ctx.fillRect(hx * size, hy * size, 3, 3);
+  }
+
+  // Crisp architectural warm-gray concentric square mosaic (5 nested frames + center tile)
   const rings = 5;
   for (let i = 0; i < rings; i++) {
-    const pad = 74 + i * 36;
+    const pad = 68 + i * 36;
     const w = size - pad * 2;
     if (w <= 0) break;
-    ctx.strokeStyle = i % 2 === 0 ? '#c67e60' : '#d6997e';
+    ctx.strokeStyle = i % 2 === 0 ? '#9c938a' : '#afa79f';
     ctx.lineWidth = 14;
     ctx.strokeRect(pad, pad, w, w);
   }
+
+  // Center square accent
+  ctx.fillStyle = '#9c938a';
+  ctx.fillRect(size * 0.5 - 16, size * 0.5 - 16, 32, 32);
 
   return toTexture(canvas);
 }

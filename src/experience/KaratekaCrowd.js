@@ -102,7 +102,11 @@ export function getSurfaceHeight(x, z) {
     return bestH;
   }
 
-  // 5. Remaining main Palazzo core & buttress borders
+  // 5. Remaining main Palazzo core & buttress borders (including South-East sloping buttress roof!)
+  if (lx >= 6.35 && lx <= 11.82 && lz >= 1.94 && lz <= 3.32) {
+    const t = THREE.MathUtils.clamp((lx - 6.35) / (11.82 - 6.35), 0, 1);
+    return THREE.MathUtils.lerp(2.05, 3.24, t);
+  }
   if (lx >= -6.2 && lx <= 6.2 && lz >= -14.0 && lz <= -6.6) return 3.57;
   if (lx >= -11.8 && lx <= 11.8 && lz >= -8.2 && lz <= 3.0) return 2.85;
 
@@ -119,11 +123,22 @@ export function getSurfaceHeight(x, z) {
   // 8. Front-Right Concentric-Square Mosaic Terrace (y = 1.05)
   if (lx >= 7.2 && lx <= 12.2 && lz >= 3.3 && lz <= 8.2) return 1.05;
 
-  // 9. East Descending Stairs from Concentric Terrace (x: 12.2 -> 14.0, y: 1.05 -> 0.0)
+  // 9. East 2-Flight Descending Stairs with Mid-Landing (x: 12.2 -> 14.0, z: 3.8..5.6, y: 1.05 -> 0.0)
   if (lx >= 12.2 && lx <= 14.0 && lz >= 3.8 && lz <= 5.6) {
-    const t = THREE.MathUtils.clamp((lx - 12.2) / 1.8, 0, 1);
-    return THREE.MathUtils.lerp(1.05, 0.0, t);
+    if (lx <= 12.92) {
+      return THREE.MathUtils.lerp(1.05, 0.52, (lx - 12.2) / 0.72);
+    }
+    if (lx <= 13.26) return 0.52;
+    return THREE.MathUtils.lerp(0.52, 0.0, (lx - 13.26) / 0.74);
   }
+
+  // 9b. Elevated East Promenade Plinth (y = 0.55) & Sloping Concrete Access Ramp
+  if (lx >= 11.8 && lx <= 13.26 && lz >= -7.55 && lz <= 2.35) return 0.55;
+  if (lx >= 13.26 && lx <= 13.78 && lz >= -1.6 && lz <= 2.0) {
+    const t = THREE.MathUtils.clamp((lz - -1.6) / 3.6, 0, 1);
+    return THREE.MathUtils.lerp(0.55, 0.0, t);
+  }
+  if (lx >= 13.1 && lx <= 13.8 && lz >= -3.52 && lz <= -1.68) return 0.3;
 
   // 10. West Side Stairs (x: -11.8 -> -13.6, y: 0.9 -> 0.0)
   if (lx >= -13.6 && lx <= -11.8 && lz >= -3.8 && lz <= -1.4) {
