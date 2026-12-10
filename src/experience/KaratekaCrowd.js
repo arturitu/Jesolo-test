@@ -1950,6 +1950,7 @@ export class KaratekaCrowd {
               const roll = Math.random();
               if (roll < 0.34) {
                 this.blockTimer[nearestEnemy] = 0.65;
+                this.callbacks.onBlock?.(x, z);
               } else if (roll < 0.62) {
                 this.dashTimer[nearestEnemy] = 0.55;
                 const side = Math.random() < 0.5 ? 1 : -1;
@@ -1959,6 +1960,8 @@ export class KaratekaCrowd {
                 this.hurtTimer[nearestEnemy] = 0.52;
                 this.velX[nearestEnemy] += (edx / edist) * 1.5;
                 this.velZ[nearestEnemy] += (edz / edist) * 1.5;
+                this.callbacks.onHit?.(x, z);
+                this.callbacks.onHurt?.(this.posX[nearestEnemy], this.posZ[nearestEnemy]);
                 if (MAGNET_CAPTAIN_MODE && this.convertCooldown[nearestEnemy] <= 0) {
                   this.pressure[nearestEnemy] = Math.min(
                     1.0,
@@ -2136,6 +2139,7 @@ export class KaratekaCrowd {
           const leaderDy = targetY - y;
           if (Math.abs(leaderDy) > 0.45 && this.hopY[i] === 0) {
             this.hopVel[i] = leaderDy > 0 ? Math.min(3.2, 1.9 + leaderDy * 0.7) : 2.1;
+            this.callbacks.onJump?.(x, z, leaderDy > 0);
           }
           y = THREE.MathUtils.lerp(y, targetY, 1 - Math.exp(-18 * delta));
 
@@ -2148,6 +2152,9 @@ export class KaratekaCrowd {
           if (moveSpeed > 0.35) {
             poseId = 15;
             faceIdx = 14; // #15 Esquive / Rapidez leading the flock!
+            if (this.hopY[i] === 0 && moveSpeed > 1.1) {
+              this.callbacks.onFootstep?.(x, z);
+            }
             this.heading[i] = lerpAngle(
               this.heading[i],
               Math.atan2(vx, vz),
@@ -2193,6 +2200,7 @@ export class KaratekaCrowd {
               // Agile parkour climb / vault up onto terrace, foyer, or vault roofs!
               if (this.hopY[i] === 0) {
                 this.hopVel[i] = Math.min(4.2, 2.2 + dy * 1.05);
+                this.callbacks.onJump?.(x, z, true);
               }
               x = THREE.MathUtils.lerp(x, nextX, 0.72);
               z = THREE.MathUtils.lerp(z, nextZ, 0.72);
@@ -2201,6 +2209,7 @@ export class KaratekaCrowd {
               // Graceful rooftop / ledge leap down!
               if (this.hopY[i] === 0) {
                 this.hopVel[i] = Math.min(3.1, 1.55 + Math.abs(dy) * 0.48);
+                this.callbacks.onJump?.(x, z, false);
               }
               x = nextX;
               z = nextZ;
@@ -2209,6 +2218,9 @@ export class KaratekaCrowd {
               x = nextX;
               z = nextZ;
               y = THREE.MathUtils.lerp(y, nextY, 1 - Math.exp(-16 * delta));
+              if (this.hopY[i] === 0 && speed > 1.6) {
+                this.callbacks.onFootstep?.(x, z);
+              }
             }
           } else if (
             !isBlockedGround(nextX, nextZ) &&

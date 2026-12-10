@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { JesoloDiorama } from './JesoloDiorama.js';
 import { KaratekaCrowd, getSurfaceNormal, MAGNET_CAPTAIN_MODE } from './KaratekaCrowd.js';
 import { Atmosphere } from './Atmosphere.js';
+import { SoundEngine } from './SoundEngine.js';
 
 // Clean front-right 3/4 view showcasing the full 36x36 architectural maquette
 const FIXED_VIEW_DIR = new THREE.Vector3(0.38, 0.48, 0.79).normalize();
@@ -22,6 +23,7 @@ export class Experience {
   constructor(canvas, callbacks = {}) {
     this.canvas = canvas;
     this.callbacks = callbacks;
+    this.sound = new SoundEngine();
 
     this.scene = new THREE.Scene();
 
@@ -59,9 +61,31 @@ export class Experience {
     this.crowd = new KaratekaCrowd(140, this.diorama.wheel, {
       onConvert: (x, y, z, isAo) => {
         this.diorama.spawnConfetti(x, y, z, isAo, 12);
+        const prox = this.getAudioProximity(x, z);
+        if (prox > 0.15) this.sound.playConvert(isAo, prox);
+      },
+      onHit: (x, z) => {
+        const prox = this.getAudioProximity(x, z);
+        if (prox > 0.2) this.sound.playHit(prox);
+      },
+      onBlock: (x, z) => {
+        const prox = this.getAudioProximity(x, z);
+        if (prox > 0.2) this.sound.playBlock(prox);
+      },
+      onHurt: (x, z) => {
+        const prox = this.getAudioProximity(x, z);
+        if (prox > 0.22) this.sound.playHurt(prox);
+      },
+      onJump: (x, z, isUp) => {
+        const prox = this.getAudioProximity(x, z);
+        if (prox > 0.2) this.sound.playJump(isUp, prox);
+      },
+      onFootstep: (x, z) => {
+        const prox = this.getAudioProximity(x, z);
+        if (prox > 0.3) this.sound.playFootstep(prox);
       },
       onCaptainConverted: (idx, x, y, z) => {
-        // Selected leader fell -> GTA "BUSTED"-style Kumite IPPON Game Over!
+        // Selected leader fell -> GTA "BUSTED"-style Kumite YAME! Game Over!
         this.isGameOver = true;
         this.isMagnetDragging = false;
         this.isPanningCamera = false;
@@ -70,6 +94,7 @@ export class Experience {
         this.isCameraFollowing = false;
         this.diorama.setMagnetIndicator(false);
         this.canvas.classList.add('is-busted');
+        this.sound.playYameLose();
 
         // Dramatic close-up zoom onto the fallen leader in slow-motion
         const isPortrait = this.camera.aspect < 1;
@@ -96,6 +121,7 @@ export class Experience {
       },
       onVictoryTada: (isBlue, isEncore) => {
         this.diorama.spawnSuperTada(isBlue, isEncore);
+        this.sound.playVictoryFanfare(isEncore);
         if (!isEncore) {
           this.callbacks.onVictoryTada?.(isBlue ? 'blue' : 'red');
         }
@@ -273,11 +299,26 @@ export class Experience {
     this.crowd.setMagnet(true, surfaceHit.x, surfaceHit.z);
   }
 
+  getAudioProximity(x, z) {
+    if (!this.panCurrent) return 0;
+    const d = Math.hypot(x - this.panCurrent.x, z - this.panCurrent.z);
+    return THREE.MathUtils.clamp(1 - d / 15.0, 0, 1);
+  }
+
+  toggleMute() {
+    return this.sound.toggleMute();
+  }
+
+  isMuted() {
+    return this.sound.isMuted();
+  }
+
   selectIntroTeam(team) {
     if (this.crowd.mode !== 'INTRO_PICK') return;
     const chosenIdx = team === 'blue' ? 1 : 0;
     const info = this.crowd.startFromIntro(chosenIdx);
 
+    this.sound.playTeamPick(info.isAo);
     this.diorama.spawnConfetti(info.x, info.y, info.z, info.isAo, 22);
     this.callbacks.onIntroHajime?.(info.isAo ? 'blue' : 'red');
 
@@ -304,6 +345,7 @@ export class Experience {
     };
 
     this.onPointerDown = (event) => {
+      this.sound.unlock();
       if (this.isGameOver) return;
       // Fallback if the user taps the canvas directly during INTRO_PICK
       if (this.crowd.mode === 'INTRO_PICK') {
@@ -362,6 +404,7 @@ export class Experience {
           this.isPanningCamera = false;
           this.introZoomOutTimer = 0;
           this.pendingFollowIndex = -1;
+          this.sound.playMagnetStart();
           this.updateFingerMagnet(event.clientX, event.clientY);
           return;
         }
@@ -516,6 +559,7 @@ export class Experience {
             const captain = this.crowd.selectMagnetCaptain(pickedIdx);
             if (captain) {
               this.followedIndex = captain.index;
+              this.sound.playCaptainSwitch();
             }
           }
         }
@@ -560,6 +604,7 @@ export class Experience {
               this.isCameraFollowing = true;
               this.introZoomOutTimer = 0;
               this.pendingFollowIndex = -1;
+              this.sound.playCaptainSwitch();
               if (this.zoomTarget > this.followZoom + 4) {
                 this.zoomTarget = this.followZoom;
               }
@@ -574,6 +619,7 @@ export class Experience {
         );
         if (wheelHits.length > 0) {
           this.diorama.wheel.triggerSpinBoost();
+          this.sound.playWheelBoost();
         }
       }
     };
@@ -871,6 +917,7 @@ export class Experience {
     for (const item of this.beaconDisposables) {
       item.dispose?.();
     }
+    this.sound.dispose();
     this.diorama.dispose();
     this.crowd.dispose();
     this.envRenderTarget.dispose();
