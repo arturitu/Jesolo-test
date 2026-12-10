@@ -395,18 +395,21 @@ body {
 .busted-overlay {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2.2rem;
+  gap: clamp(1rem, 3.2dvh, 2rem);
+  padding: max(1rem, env(safe-area-inset-top)) 0 max(1.5rem, env(safe-area-inset-bottom));
   background: radial-gradient(
     circle at 50% 48%,
     rgba(16, 18, 24, 0.14) 22%,
     rgba(10, 12, 18, 0.78) 100%
   );
-  animation: bustedFadeIn 0.55s ease forwards;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  animation: bustedFadeIn 0.45s ease both;
 }
 
 .busted-overlay[hidden] {
@@ -415,7 +418,7 @@ body {
 
 .busted-band {
   width: 100%;
-  padding: 1.5rem 1.2rem 1.65rem;
+  padding: clamp(1rem, 2.8dvh, 1.5rem) 1.2rem clamp(1.1rem, 3dvh, 1.65rem);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -428,8 +431,9 @@ body {
   );
   border-top: 2px solid rgba(255, 255, 255, 0.16);
   border-bottom: 2px solid rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
-  animation: bustedBandIn 0.42s cubic-bezier(0.18, 0.9, 0.26, 1) forwards;
+  animation: bustedBandIn 0.42s cubic-bezier(0.18, 0.9, 0.26, 1) both;
 }
 
 .busted-kicker {
@@ -441,7 +445,7 @@ body {
 }
 
 .busted-title {
-  font-size: clamp(3.8rem, 19vw, 6.8rem);
+  font-size: clamp(3.4rem, 17vw, 6.4rem);
   font-weight: 700;
   line-height: 0.96;
   letter-spacing: 0.08em;
@@ -451,7 +455,7 @@ body {
   text-shadow:
     0 6px 0 #14151c,
     0 14px 36px rgba(0, 0, 0, 0.65);
-  animation: bustedTitleSlam 0.5s cubic-bezier(0.16, 0.92, 0.24, 1) forwards;
+  animation: bustedTitleSlam 0.5s cubic-bezier(0.16, 0.92, 0.24, 1) both;
 }
 
 .busted-title.is-blue {
@@ -468,8 +472,15 @@ body {
 }
 
 .busted-retry {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: manipulation;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.55rem;
   padding: 0.82rem 1.7rem;
   border-radius: 999px;
@@ -484,8 +495,10 @@ body {
     0 5px 0 var(--ink),
     0 14px 28px rgba(0, 0, 0, 0.42);
   cursor: pointer;
-  opacity: 0;
-  animation: bustedRetryIn 0.35s ease 0.55s forwards;
+  opacity: 1;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  animation: bustedRetryIn 0.35s ease 0.35s backwards;
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
@@ -532,11 +545,11 @@ body {
 @keyframes bustedRetryIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(10px) translateZ(0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) translateZ(0);
   }
 }
 
@@ -544,19 +557,22 @@ body {
 .victory-overlay {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: 60;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2.1rem;
+  gap: clamp(1rem, 3.2dvh, 2rem);
+  padding: max(1rem, env(safe-area-inset-top)) 0 max(1.5rem, env(safe-area-inset-bottom));
   background: radial-gradient(
     circle at 50% 45%,
     rgba(255, 253, 245, 0.14) 0%,
     rgba(255, 226, 150, 0.08) 45%,
     rgba(16, 26, 46, 0.28) 100%
   );
-  animation: bustedFadeIn 0.45s ease forwards;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  animation: bustedFadeIn 0.45s ease both;
 }
 
 .victory-overlay[hidden] {
