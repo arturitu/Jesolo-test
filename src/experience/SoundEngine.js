@@ -28,8 +28,12 @@ export class SoundEngine {
       if (!this.ctx) return;
       if (document.hidden) {
         this.ctx.suspend?.().catch(() => {});
+        this.mediaEl?.pause?.();
       } else if (!this.muted) {
         this.ctx.resume?.().catch(() => {});
+        if (this.usingMediaEl && this.mediaEl?.paused) {
+          this.mediaEl.play()?.catch?.(() => {});
+        }
       }
     };
     document.addEventListener('visibilitychange', this.onVisibilityChange);
@@ -52,7 +56,7 @@ export class SoundEngine {
     this.compressor.release.value = 0.12;
 
     this.master.connect(this.compressor);
-    this.compressor.connect(this.ctx.destination);
+    this.routeOutput();
 
     // Lightweight acoustic plaza ambience bus for chibi voices (removes dry "synth oscillator" feel)
     this.voiceBus = this.ctx.createGain();
@@ -93,11 +97,61 @@ export class SoundEngine {
     return this.ctx;
   }
 
+  /**
+   * Android's native screen recorder (AudioPlaybackCapture) skips Chrome's raw low-latency
+   * Web Audio output, but DOES capture regular media playback. So we pipe the final mix into a
+   * MediaStream played by a hidden <audio> element. Falls back to direct output if unsupported.
+   */
+  routeOutput() {
+    const ctx = this.ctx;
+    this.mediaEl = null;
+    this.usingMediaEl = false;
+
+    if (typeof ctx.createMediaStreamDestination === 'function' && typeof Audio !== 'undefined') {
+      try {
+        this.streamDest = ctx.createMediaStreamDestination();
+        const el = new Audio();
+        el.autoplay = true;
+        el.setAttribute('playsinline', '');
+        el.srcObject = this.streamDest.stream;
+        this.mediaEl = el;
+        this.compressor.connect(this.streamDest);
+        this.usingMediaEl = true;
+        return;
+      } catch {
+        this.mediaEl = null;
+        this.usingMediaEl = false;
+      }
+    }
+    this.compressor.connect(ctx.destination);
+  }
+
+  fallbackToDirectOutput() {
+    if (!this.usingMediaEl || !this.ctx) return;
+    this.usingMediaEl = false;
+    try {
+      this.compressor.disconnect(this.streamDest);
+    } catch {
+      // already disconnected
+    }
+    this.compressor.connect(this.ctx.destination);
+    if (this.mediaEl) {
+      this.mediaEl.srcObject = null;
+      this.mediaEl = null;
+    }
+  }
+
   unlock() {
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (ctx.state === 'suspended' && !this.muted) {
       ctx.resume().catch(() => {});
+    }
+    if (this.usingMediaEl && this.mediaEl && this.mediaEl.paused && !this.muted) {
+      const p = this.mediaEl.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => this.fallbackToDirectOutput());
+      }
     }
   }
 
@@ -924,6 +978,11 @@ export class SoundEngine {
 
   dispose() {
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    if (this.mediaEl) {
+      this.mediaEl.pause?.();
+      this.mediaEl.srcObject = null;
+      this.mediaEl = null;
+    }
     if (this.ctx) {
       this.ctx.close?.().catch(() => {});
       this.ctx = null;
