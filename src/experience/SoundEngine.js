@@ -54,6 +54,34 @@ export class SoundEngine {
     this.master.connect(this.compressor);
     this.compressor.connect(this.ctx.destination);
 
+    // Lightweight acoustic plaza ambience bus for chibi voices (removes dry "synth oscillator" feel)
+    this.voiceBus = this.ctx.createGain();
+    this.voiceBus.gain.value = 1.0;
+
+    const dryGain = this.ctx.createGain();
+    dryGain.gain.value = 0.86;
+    this.voiceBus.connect(dryGain);
+    dryGain.connect(this.master);
+
+    const roomLP = this.ctx.createBiquadFilter();
+    roomLP.type = 'lowpass';
+    roomLP.frequency.value = 1650;
+
+    const wetGain = this.ctx.createGain();
+    wetGain.gain.value = 0.2;
+
+    const tap1 = this.ctx.createDelay(0.1);
+    tap1.delayTime.value = 0.029;
+    const tap2 = this.ctx.createDelay(0.1);
+    tap2.delayTime.value = 0.057;
+
+    this.voiceBus.connect(tap1);
+    this.voiceBus.connect(tap2);
+    tap1.connect(roomLP);
+    tap2.connect(roomLP);
+    roomLP.connect(wetGain);
+    wetGain.connect(this.master);
+
     // Pre-generate a short reusable white-noise buffer for soft impacts & confetti rustle
     const len = Math.floor(this.ctx.sampleRate * 0.35);
     this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -369,21 +397,45 @@ export class SoundEngine {
   }
 
   /**
-   * Playful Pikmin / Fall-Guys / WarioWare-style chibi voice syllable!
-   * Uses subtle FM modulation + fast sweeping resonant mouth-filter ("wah/yah")
-   * so it sounds genuinely funny and cartoonish instead of a flat synth oscillator.
+   * Organic chibi voice syllable: warm triangle+sine core, very subtle FM warmth,
+   * gentle low-Q mouth filter (no harsh synth whine), soft breath layer, and stereo placement.
    */
-  synthCartoonSyllable(ctx, t0, { fStart, fPeak, fEnd, dur, fmRatio = 2.0, fmIndex = 70, mouthStart = 650, mouthPeak = 2400, vol = 0.22 }) {
-    const tMid = t0 + dur * 0.42;
+  synthCartoonSyllable(
+    ctx,
+    t0,
+    {
+      fStart,
+      fPeak,
+      fEnd,
+      dur,
+      fmRatio = 2.0,
+      fmIndex = 22,
+      mouthStart = 900,
+      mouthPeak = 2000,
+      vol = 0.16,
+      pan = 0,
+    },
+  ) {
+    const tMid = t0 + dur * 0.38;
     const tEnd = t0 + dur;
+
+    // Micro organic pitch drift so no two syllables sound mathematically identical
+    const drift = 1 + (Math.random() - 0.5) * 0.03;
 
     const carrier = ctx.createOscillator();
     carrier.type = 'triangle';
-    carrier.frequency.setValueAtTime(fStart, t0);
-    carrier.frequency.exponentialRampToValueAtTime(fPeak, tMid);
-    carrier.frequency.exponentialRampToValueAtTime(fEnd, tEnd);
+    carrier.frequency.setValueAtTime(fStart * drift, t0);
+    carrier.frequency.exponentialRampToValueAtTime(fPeak * drift, tMid);
+    carrier.frequency.exponentialRampToValueAtTime(fEnd * drift, tEnd);
 
-    // Subtle harmonic FM gives cute squeaky-cartoon character (like Pikmin / Toad / Fall Guys)
+    // Gentle pure-sine sub-layer keeps the voice warm & acoustic
+    const warm = ctx.createOscillator();
+    warm.type = 'sine';
+    warm.frequency.setValueAtTime(fStart * drift, t0);
+    warm.frequency.exponentialRampToValueAtTime(fPeak * drift, tMid);
+    warm.frequency.exponentialRampToValueAtTime(fEnd * drift, tEnd);
+
+    // Very light FM warmth (subtle vocal edge without sounding like a synth/laser)
     const mod = ctx.createOscillator();
     mod.type = 'sine';
     mod.frequency.setValueAtTime(fStart * fmRatio, t0);
@@ -392,125 +444,169 @@ export class SoundEngine {
 
     const modGain = ctx.createGain();
     modGain.gain.setValueAtTime(fmIndex, t0);
-    modGain.gain.exponentialRampToValueAtTime(Math.max(5, fmIndex * 0.25), tEnd);
-
+    modGain.gain.exponentialRampToValueAtTime(Math.max(2, fmIndex * 0.2), tEnd);
     mod.connect(modGain);
     modGain.connect(carrier.frequency);
 
-    // Sweeping resonant lowpass ("mouth opening" wah/yah effect!)
+    const carG = ctx.createGain();
+    carG.gain.value = 0.56;
+    const warmG = ctx.createGain();
+    warmG.gain.value = 0.52;
+
+    // Gentle, natural low-Q mouth filter (no high-Q resonant synth screech)
     const mouth = ctx.createBiquadFilter();
     mouth.type = 'lowpass';
-    mouth.Q.value = 4.2;
+    mouth.Q.value = 1.75;
     mouth.frequency.setValueAtTime(mouthStart, t0);
     mouth.frequency.exponentialRampToValueAtTime(mouthPeak, tMid);
-    mouth.frequency.exponentialRampToValueAtTime(Math.max(400, mouthStart * 0.9), tEnd);
+    mouth.frequency.exponentialRampToValueAtTime(Math.max(650, mouthStart * 0.92), tEnd);
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, t0);
-    env.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.014, dur * 0.18));
-    env.gain.setValueAtTime(vol * 0.88, tEnd - Math.min(0.03, dur * 0.25));
+    env.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.016, dur * 0.22));
+    env.gain.setValueAtTime(vol * 0.82, tEnd - Math.min(0.032, dur * 0.3));
     env.gain.exponentialRampToValueAtTime(0.0001, tEnd);
 
-    carrier.connect(mouth);
+    carrier.connect(carG);
+    warm.connect(warmG);
+    carG.connect(mouth);
+    warmG.connect(mouth);
+
+    // Tiny natural breath/air texture blended inside the syllable
+    let breathSrc = null;
+    if (this.noiseBuffer) {
+      breathSrc = ctx.createBufferSource();
+      breathSrc.buffer = this.noiseBuffer;
+      const bFilt = ctx.createBiquadFilter();
+      bFilt.type = 'bandpass';
+      bFilt.frequency.value = 1950;
+      bFilt.Q.value = 1.1;
+      const bGain = ctx.createGain();
+      bGain.gain.value = 0.14;
+      breathSrc.connect(bFilt);
+      bFilt.connect(bGain);
+      bGain.connect(mouth);
+    }
+
     mouth.connect(env);
-    env.connect(this.master);
+
+    const dest = this.voiceBus || this.master;
+    if (typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-0.45, Math.min(0.45, pan));
+      env.connect(panner);
+      panner.connect(dest);
+    } else {
+      env.connect(dest);
+    }
 
     carrier.start(t0);
+    warm.start(t0);
     mod.start(t0);
+    if (breathSrc) breathSrc.start(t0, Math.random() * 0.12, dur + 0.015);
     carrier.stop(tEnd + 0.015);
+    warm.stop(tEnd + 0.015);
     mod.stop(tEnd + 0.015);
   }
 
   /**
-   * Funny cartoon chibi karate KIAI!
-   * 4 snappy martial-arts comic shouts: "Wa-TÁ!", "Hi-YÁ!", "A-TÁ-TÁ!", "Hoo-YÁ!"
+   * Natural, charming chibi karate KIAI!
+   * Uses musical, non-extreme pitch intervals + soft breath + plaza ambience
+   * so it blends organically into the Kumite brawl instead of feeling like a synth SFX.
    */
   playKiai(proximity = 1) {
-    const r = this.ready('kiai', 0.44);
+    const r = this.ready('kiai', 0.46);
     if (!r) return;
     const { ctx, now } = r;
-    const atten = Math.max(0.32, Math.min(1, proximity));
+    const atten = Math.max(0.3, Math.min(1, proximity));
 
-    const pitchScale = 0.88 + Math.random() * 0.28; // Every chibi has its own cute voice pitch!
+    const pitchScale = 0.88 + Math.random() * 0.26;
     const variant = Math.floor(Math.random() * 4);
-    const v = 0.2 * atten;
+    const pan = (Math.random() - 0.5) * 0.7;
+    const v = 0.155 * atten;
 
-    // Tiny karate whip-whoosh on onset
+    // Soft natural breath/gi-snap onset
     this.synthNoiseBurst(ctx, now, {
-      dur: 0.032,
-      freq: 2100 * pitchScale,
-      q: 1.4,
-      vol: 0.045 * atten,
+      dur: 0.028,
+      freq: 1850 * pitchScale,
+      q: 1.1,
+      vol: 0.032 * atten,
     });
 
     if (variant === 0) {
-      // "Wa-TÁ!" — bouncy low pickup + big comic karate chop shout
+      // Short energetic "ha-YÁ!" (natural 4th leap, crisp & organic)
       this.synthCartoonSyllable(ctx, now + 0.005, {
-        fStart: 360 * pitchScale,
-        fPeak: 520 * pitchScale,
-        fEnd: 460 * pitchScale,
-        dur: 0.062,
-        fmIndex: 45,
-        mouthStart: 550,
-        mouthPeak: 1700,
-        vol: v * 0.78,
+        fStart: 430 * pitchScale,
+        fPeak: 500 * pitchScale,
+        fEnd: 465 * pitchScale,
+        dur: 0.052,
+        fmIndex: 16,
+        mouthStart: 850,
+        mouthPeak: 1650,
+        vol: v * 0.75,
+        pan,
       });
-      this.synthCartoonSyllable(ctx, now + 0.072, {
-        fStart: 580 * pitchScale,
-        fPeak: 940 * pitchScale,
-        fEnd: 620 * pitchScale,
-        dur: 0.145,
-        fmIndex: 95,
-        mouthStart: 800,
-        mouthPeak: 2800,
-        vol: v * 1.12,
+      this.synthCartoonSyllable(ctx, now + 0.062, {
+        fStart: 540 * pitchScale,
+        fPeak: 690 * pitchScale,
+        fEnd: 575 * pitchScale,
+        dur: 0.125,
+        fmIndex: 28,
+        mouthStart: 1050,
+        mouthPeak: 2200,
+        vol: v * 1.05,
+        pan,
       });
     } else if (variant === 1) {
-      // "Hi-YÁ!" — cheeky high-pitched karate squeak
-      this.synthCartoonSyllable(ctx, now + 0.008, {
+      // Bright quick "YÁ!" shout
+      this.synthCartoonSyllable(ctx, now + 0.006, {
         fStart: 520 * pitchScale,
-        fPeak: 1020 * pitchScale,
-        fEnd: 680 * pitchScale,
-        dur: 0.175,
-        fmIndex: 110,
-        mouthStart: 900,
-        mouthPeak: 3000,
-        vol: v * 1.05,
+        fPeak: 710 * pitchScale,
+        fEnd: 565 * pitchScale,
+        dur: 0.145,
+        fmIndex: 26,
+        mouthStart: 1000,
+        mouthPeak: 2300,
+        vol: v * 1.0,
+        pan,
       });
     } else if (variant === 2) {
-      // "A-TÁ-TÁ!" — hilarious rapid chibi Bruce-Lee double-chirp!
-      this.synthCartoonSyllable(ctx, now + 0.005, {
-        fStart: 540 * pitchScale,
-        fPeak: 820 * pitchScale,
-        fEnd: 600 * pitchScale,
-        dur: 0.075,
-        fmIndex: 75,
-        mouthStart: 750,
-        mouthPeak: 2400,
-        vol: v * 0.9,
+      // Playful quick double-tap "ta-TÁ!"
+      this.synthCartoonSyllable(ctx, now + 0.004, {
+        fStart: 500 * pitchScale,
+        fPeak: 610 * pitchScale,
+        fEnd: 530 * pitchScale,
+        dur: 0.064,
+        fmIndex: 20,
+        mouthStart: 950,
+        mouthPeak: 1900,
+        vol: v * 0.85,
+        pan,
       });
-      this.synthCartoonSyllable(ctx, now + 0.088, {
-        fStart: 620 * pitchScale,
-        fPeak: 1060 * pitchScale,
-        fEnd: 740 * pitchScale,
-        dur: 0.115,
-        fmIndex: 115,
-        mouthStart: 900,
-        mouthPeak: 3100,
-        vol: v * 1.1,
+      this.synthCartoonSyllable(ctx, now + 0.074, {
+        fStart: 560 * pitchScale,
+        fPeak: 735 * pitchScale,
+        fEnd: 600 * pitchScale,
+        dur: 0.105,
+        fmIndex: 30,
+        mouthStart: 1050,
+        mouthPeak: 2350,
+        vol: v * 1.05,
+        pan,
       });
     } else {
-      // "Hoo-YÁ!" — playful cartoon ocarina scoop
+      // Warm focused "HÓ-YA!"
       this.synthCartoonSyllable(ctx, now + 0.006, {
-        fStart: 340 * pitchScale,
-        fPeak: 860 * pitchScale,
-        fEnd: 560 * pitchScale,
-        dur: 0.185,
+        fStart: 420 * pitchScale,
+        fPeak: 620 * pitchScale,
+        fEnd: 495 * pitchScale,
+        dur: 0.155,
         fmRatio: 1.5,
-        fmIndex: 65,
-        mouthStart: 520,
-        mouthPeak: 2500,
-        vol: v * 1.0,
+        fmIndex: 20,
+        mouthStart: 800,
+        mouthPeak: 2050,
+        vol: v * 0.96,
+        pan,
       });
     }
   }
@@ -545,98 +641,85 @@ export class SoundEngine {
   }
 
   /**
-   * Hilarious cartoon slapstick reaction when a karateka gets bonked!
-   * Plays ~55 ms after impact so it pops cleanly above the punch:
-   * comic "u-oip!" rubber-squeak / springy cartoon "boioing-oop!" / coconut "bonk-eek!"
+   * Subtle, organic chibi vocal stumble when a karateka gets hit!
+   * Avoids cheesy sci-fi spring sounds — uses warm, natural short "uh-oh!" / "ooh!" / "eh!"
+   * vocal dips right after the impact thud, placed in the plaza acoustic bus.
    */
   playHurt(proximity = 1, isCaptain = false) {
-    const minGap = isCaptain ? 0.14 : 0.24;
+    const minGap = isCaptain ? 0.16 : 0.26;
     const r = this.ready('hurt', minGap);
     if (!r) return;
     const { ctx, now } = r;
-    const atten = isCaptain ? 1.0 : Math.max(0.35, Math.min(1, proximity));
-    const scale = 0.9 + Math.random() * 0.22;
-    const t0 = now + 0.055;
-    const v = (isCaptain ? 0.28 : 0.2) * atten;
+    const atten = isCaptain ? 1.0 : Math.max(0.32, Math.min(1, proximity));
+    const scale = 0.92 + Math.random() * 0.18;
+    const pan = isCaptain ? 0 : (Math.random() - 0.5) * 0.65;
+    const t0 = now + 0.05;
+    const v = (isCaptain ? 0.19 : 0.135) * atten;
     const variant = Math.floor(Math.random() * 3);
 
+    // Subtle soft plush thud so you feel the knock organically
+    const thud = ctx.createOscillator();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(240 * scale, t0);
+    thud.frequency.exponentialRampToValueAtTime(115 * scale, t0 + 0.045);
+    const tg = ctx.createGain();
+    tg.gain.setValueAtTime(0.0001, t0);
+    tg.gain.linearRampToValueAtTime(v * 0.65, t0 + 0.005);
+    tg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.052);
+    thud.connect(tg);
+    tg.connect(this.master);
+    thud.start(t0);
+    thud.stop(t0 + 0.058);
+
     if (variant === 0) {
-      // 1. Comic "U-OIP!" — rubbery cartoon squeak-down with cheeky upward blip at the end
-      const osc = ctx.createOscillator();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(760 * scale, t0);
-      osc.frequency.exponentialRampToValueAtTime(320 * scale, t0 + 0.085);
-      osc.frequency.exponentialRampToValueAtTime(560 * scale, t0 + 0.135);
-
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.Q.value = 4.5;
-      lp.frequency.setValueAtTime(2200, t0);
-      lp.frequency.exponentialRampToValueAtTime(900, t0 + 0.085);
-      lp.frequency.exponentialRampToValueAtTime(1900, t0 + 0.135);
-
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(v, t0 + 0.012);
-      env.gain.setValueAtTime(v * 0.9, t0 + 0.11);
-      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.145);
-
-      osc.connect(lp);
-      lp.connect(env);
-      env.connect(this.master);
-      osc.start(t0);
-      osc.stop(t0 + 0.155);
+      // Cute subtle two-step "uh-oh!" stumble
+      this.synthCartoonSyllable(ctx, t0 + 0.006, {
+        fStart: 540 * scale,
+        fPeak: 505 * scale,
+        fEnd: 465 * scale,
+        dur: 0.055,
+        fmIndex: 14,
+        mouthStart: 1100,
+        mouthPeak: 1400,
+        vol: v * 0.85,
+        pan,
+      });
+      this.synthCartoonSyllable(ctx, t0 + 0.066, {
+        fStart: 455 * scale,
+        fPeak: 410 * scale,
+        fEnd: 365 * scale,
+        dur: 0.075,
+        fmIndex: 12,
+        mouthStart: 950,
+        mouthPeak: 1150,
+        vol: v * 0.92,
+        pan,
+      });
     } else if (variant === 1) {
-      // 2. Springy cartoon "BOIOING-oop!" wobble
-      const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(640 * scale, t0);
-      osc.frequency.exponentialRampToValueAtTime(260 * scale, t0 + 0.16);
-
-      const wob = ctx.createOscillator();
-      wob.type = 'sine';
-      wob.frequency.value = 30;
-      const wobG = ctx.createGain();
-      wobG.gain.setValueAtTime(85, t0);
-      wobG.gain.exponentialRampToValueAtTime(15, t0 + 0.16);
-      wob.connect(wobG);
-      wobG.connect(osc.frequency);
-
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0.0001, t0);
-      env.gain.linearRampToValueAtTime(v * 1.05, t0 + 0.01);
-      env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.17);
-
-      osc.connect(env);
-      env.connect(this.master);
-      osc.start(t0);
-      wob.start(t0);
-      osc.stop(t0 + 0.18);
-      wob.stop(t0 + 0.18);
+      // Gentle surprised "ooh!" dip with soft rounded recovery
+      this.synthCartoonSyllable(ctx, t0 + 0.008, {
+        fStart: 500 * scale,
+        fPeak: 390 * scale,
+        fEnd: 440 * scale,
+        dur: 0.11,
+        fmIndex: 15,
+        mouthStart: 1200,
+        mouthPeak: 950,
+        vol: v * 0.95,
+        pan,
+      });
     } else {
-      // 3. Silly hollow coconut "BONK!" + tiny chibi "eek!"
-      const bonk = ctx.createOscillator();
-      bonk.type = 'sine';
-      bonk.frequency.setValueAtTime(480 * scale, t0);
-      bonk.frequency.exponentialRampToValueAtTime(190 * scale, t0 + 0.055);
-      const bg = ctx.createGain();
-      bg.gain.setValueAtTime(0.0001, t0);
-      bg.gain.linearRampToValueAtTime(v * 1.1, t0 + 0.005);
-      bg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.065);
-      bonk.connect(bg);
-      bg.connect(this.master);
-      bonk.start(t0);
-      bonk.stop(t0 + 0.07);
-
-      this.synthCartoonSyllable(ctx, t0 + 0.032, {
-        fStart: 880 * scale,
-        fPeak: 720 * scale,
-        fEnd: 410 * scale,
-        dur: 0.105,
-        fmIndex: 55,
-        mouthStart: 2200,
+      // Quick cute "eh!" knockback chirp
+      this.synthCartoonSyllable(ctx, t0 + 0.006, {
+        fStart: 585 * scale,
+        fPeak: 530 * scale,
+        fEnd: 425 * scale,
+        dur: 0.095,
+        fmIndex: 18,
+        mouthStart: 1400,
         mouthPeak: 1100,
         vol: v * 0.9,
+        pan,
       });
     }
   }
