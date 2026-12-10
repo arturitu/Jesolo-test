@@ -60,13 +60,25 @@ export class Experience {
       onConvert: (x, y, z, isAo) => {
         this.diorama.spawnConfetti(x, y, z, isAo, 12);
       },
-      onCaptainConverted: () => {
-        // Selected karateka flipped color -> release finger magnet & camera lock so player picks another teammate!
+      onCaptainConverted: (idx, x, y, z) => {
+        // Selected leader fell -> GTA "BUSTED"-style Kumite IPPON Game Over!
+        this.isGameOver = true;
         this.isMagnetDragging = false;
+        this.isPanningCamera = false;
         this.followedIndex = -1;
         this.pendingFollowIndex = -1;
         this.isCameraFollowing = false;
         this.diorama.setMagnetIndicator(false);
+        this.canvas.classList.add('is-busted');
+
+        // Dramatic close-up zoom onto the fallen leader in slow-motion
+        const isPortrait = this.camera.aspect < 1;
+        this.panTarget.set(x, Math.max(0.42, y + 0.35), z);
+        this.clampPanTarget(true);
+        this.zoomTarget = isPortrait ? 13.5 : 10.5;
+
+        const scoringTeam = this.crowd.teamArray[idx] > 0.5 ? 'blue' : 'red';
+        this.callbacks.onGameOver?.(scoringTeam);
       },
       onVictoryStart: () => {
         this.isGrabbingKarateka = false;
@@ -162,6 +174,8 @@ export class Experience {
     this.isGrabbingKarateka = false;
     this.isMagnetDragging = false;
     this.isPanningCamera = false;
+    this.isGameOver = false;
+    this.timeScale = 1.0;
     this.grabbedColor = 0xd93838;
     this.lastDragClient = { x: 0, y: 0 };
     this.dragNDC = { x: 0, y: 0 };
@@ -264,11 +278,12 @@ export class Experience {
     this.callbacks.onIntroHajime?.(info.isAo ? 'blue' : 'red');
 
     const isPortrait = this.camera.aspect < 1;
-    this.panTarget.copy(BASE_TARGET);
-    this.zoomTarget = isPortrait ? 68.0 : 56.0;
+    // Gentle medium pull-back on HAJIME! so the action stays close and readable
+    this.panTarget.set(0.0, 0.7, 10.6);
+    this.zoomTarget = isPortrait ? 32.0 : 26.0;
     this.followZoom = isPortrait ? 23.5 : 19.0;
     this.preGrabZoom = this.followZoom;
-    this.introZoomOutTimer = 1.35;
+    this.introZoomOutTimer = 0.72;
     this.pendingFollowIndex = info.index;
     this.followedIndex = -1;
   }
@@ -283,6 +298,7 @@ export class Experience {
     };
 
     this.onPointerDown = (event) => {
+      if (this.isGameOver) return;
       // Fallback if the user taps the canvas directly during INTRO_PICK
       if (this.crowd.mode === 'INTRO_PICK') {
         this.setPointerNDC(event.clientX, event.clientY);
@@ -594,15 +610,18 @@ export class Experience {
 
     if (applyImmediately) {
       if (this.crowd.mode === 'INTRO_PICK') {
+        // Start from a wide establishing view of the Palazzo and glide smoothly down onto the 2 fighters!
+        this.panCurrent.copy(BASE_TARGET);
+        this.zoomCurrent = isPortrait ? 60.0 : 48.0;
         this.zoomTarget = isPortrait ? 10.2 : 7.8;
         this.panTarget.copy(INTRO_TARGET);
       } else {
         this.zoomTarget = isPortrait ? 68.0 : 56.0;
         this.panTarget.copy(BASE_TARGET);
+        this.zoomCurrent = this.zoomTarget;
+        this.panCurrent.copy(this.panTarget);
       }
-      this.zoomCurrent = this.zoomTarget;
       this.preGrabZoom = this.followZoom;
-      this.panCurrent.copy(this.panTarget);
       this.syncCameraTransform();
     }
   }
@@ -611,6 +630,9 @@ export class Experience {
     this.isGrabbingKarateka = false;
     this.isMagnetDragging = false;
     this.isPanningCamera = false;
+    this.isGameOver = false;
+    this.timeScale = 1.0;
+    this.canvas.classList.remove('is-busted');
     this.shouldReturnZoom = false;
     this.followedIndex = -1;
     this.pendingFollowIndex = -1;
@@ -622,6 +644,9 @@ export class Experience {
     const isPortrait = this.camera.aspect < 1;
     this.followZoom = isPortrait ? 23.5 : 19.0;
     this.preGrabZoom = this.followZoom;
+    // Sweep in cleanly from wide overview down to the 2 intro fighters
+    this.panCurrent.copy(BASE_TARGET);
+    this.zoomCurrent = isPortrait ? 58.0 : 46.0;
     this.zoomTarget = isPortrait ? 10.2 : 7.8;
     this.panTarget.copy(INTRO_TARGET);
   }
@@ -754,17 +779,22 @@ export class Experience {
 
     this.updateEdgePan(delta);
 
+    const isIntroSweep = this.crowd.mode === 'INTRO_PICK';
     const isFollowing =
       this.isCameraFollowing &&
       this.followedIndex >= 0 &&
       !this.isGrabbingKarateka &&
       !this.isMagnetDragging;
-    const panRate = isFollowing ? 5.2 : 9.0;
-    const zoomRate = this.isGrabbingKarateka
-      ? 7.5
-      : this.introZoomOutTimer > 0
-        ? 3.2
-        : 4.8;
+    const panRate = isIntroSweep ? 2.6 : this.isGameOver ? 3.0 : isFollowing ? 5.2 : 9.0;
+    const zoomRate = isIntroSweep
+      ? 2.3
+      : this.isGameOver
+        ? 2.4
+        : this.isGrabbingKarateka
+          ? 7.5
+          : this.introZoomOutTimer > 0
+            ? 3.8
+            : 4.8;
     const panT = 1 - Math.exp(-panRate * delta);
     const zoomT = 1 - Math.exp(-zoomRate * delta);
     const prevPanX = this.panCurrent.x;
@@ -786,8 +816,13 @@ export class Experience {
       this.updateFingerMagnet(this.lastDragClient.x, this.lastDragClient.y);
     }
 
-    this.diorama.update(delta, this.elapsed);
-    this.crowd.update(delta);
+    // Smooth GTA-style slow-motion on IPPON game over
+    const targetScale = this.isGameOver ? 0.16 : 1.0;
+    this.timeScale = THREE.MathUtils.lerp(this.timeScale, targetScale, 1 - Math.exp(-6 * delta));
+    const simDelta = delta * this.timeScale;
+
+    this.diorama.update(simDelta, this.elapsed);
+    this.crowd.update(simDelta);
     this.renderer.render(this.scene, this.camera);
 
     this.fpsFrames += 1;

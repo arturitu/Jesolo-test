@@ -50,6 +50,11 @@ body {
   height: 100%;
   touch-action: none;
   cursor: grab;
+  transition: filter 0.7s ease;
+}
+
+#webgl-canvas.is-busted {
+  filter: saturate(0.18) contrast(1.08) brightness(0.84);
 }
 
 #webgl-canvas:active {
@@ -384,4 +389,153 @@ body {
 
 .victory-dot.is-blue {
   background-color: var(--ao-blue);
+}
+
+/* GTA "BUSTED"-style Kumite IPPON Game Over screen */
+.busted-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.2rem;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(16, 18, 24, 0.14) 22%,
+    rgba(10, 12, 18, 0.78) 100%
+  );
+  animation: bustedFadeIn 0.55s ease forwards;
+}
+
+.busted-overlay[hidden] {
+  display: none;
+}
+
+.busted-band {
+  width: 100%;
+  padding: 1.5rem 1.2rem 1.65rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  background: linear-gradient(
+    180deg,
+    rgba(14, 16, 22, 0.72) 0%,
+    rgba(14, 16, 22, 0.88) 50%,
+    rgba(14, 16, 22, 0.72) 100%
+  );
+  border-top: 2px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 2px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(4px);
+  animation: bustedBandIn 0.42s cubic-bezier(0.18, 0.9, 0.26, 1) forwards;
+}
+
+.busted-kicker {
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: rgba(255, 253, 247, 0.72);
+  text-transform: uppercase;
+}
+
+.busted-title {
+  font-size: clamp(3.8rem, 19vw, 6.8rem);
+  font-weight: 700;
+  line-height: 0.96;
+  letter-spacing: 0.08em;
+  color: #ff4754;
+  -webkit-text-stroke: 4px #14151c;
+  paint-order: stroke fill;
+  text-shadow:
+    0 6px 0 #14151c,
+    0 14px 36px rgba(0, 0, 0, 0.65);
+  animation: bustedTitleSlam 0.5s cubic-bezier(0.16, 0.92, 0.24, 1) forwards;
+}
+
+.busted-title.is-blue {
+  color: #4c97ff;
+}
+
+.busted-sub {
+  margin-top: 0.25rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: rgba(255, 253, 247, 0.88);
+  text-transform: uppercase;
+}
+
+.busted-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.82rem 1.7rem;
+  border-radius: 999px;
+  border: 3px solid var(--ink);
+  background: linear-gradient(180deg, #ffffff 0%, #f5efe4 100%);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  box-shadow:
+    0 5px 0 var(--ink),
+    0 14px 28px rgba(0, 0, 0, 0.42);
+  cursor: pointer;
+  opacity: 0;
+  animation: bustedRetryIn 0.35s ease 0.55s forwards;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.busted-retry:active {
+  transform: translateY(4px) scale(0.96);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+@keyframes bustedFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bustedBandIn {
+  from {
+    opacity: 0;
+    transform: scaleY(0.25);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes bustedTitleSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes bustedRetryIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

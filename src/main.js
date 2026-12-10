@@ -12,6 +12,9 @@ const pickAoBtn = document.querySelector('#pick-ao');
 const hajimeBanner = document.querySelector('#hajime-banner');
 const victoryPill = document.querySelector('#victory-pill');
 const victoryDot = document.querySelector('#victory-dot');
+const bustedOverlay = document.querySelector('#busted-overlay');
+const bustedTitle = document.querySelector('#busted-title');
+const bustedRetry = document.querySelector('#busted-retry');
 
 let hajimeTimeout = null;
 
@@ -32,6 +35,7 @@ function playHajimeBanner(team) {
 const experience = new Experience(canvas, {
   onIntroHajime: (team) => {
     introSelect.hidden = true;
+    bustedOverlay.hidden = true;
     topHud.classList.remove('is-hidden');
     playHajimeBanner(team);
   },
@@ -51,6 +55,10 @@ const experience = new Experience(canvas, {
     victoryDot.classList.toggle('is-blue', winner === 'blue');
     victoryPill.hidden = false;
   },
+  onGameOver: (scoringTeam) => {
+    bustedTitle.classList.toggle('is-blue', scoringTeam === 'blue');
+    bustedOverlay.hidden = false;
+  },
 });
 
 pickAkaBtn.addEventListener('click', () => experience.selectIntroTeam('red'));
@@ -60,6 +68,7 @@ const handleReset = () => {
   if (hajimeTimeout) clearTimeout(hajimeTimeout);
   hajimeBanner.hidden = true;
   hajimeBanner.classList.remove('is-playing');
+  bustedOverlay.hidden = true;
   victoryPill.hidden = true;
   topHud.classList.add('is-hidden');
   introSelect.hidden = false;
@@ -67,3 +76,4 @@ const handleReset = () => {
 };
 
 victoryPill.addEventListener('click', handleReset);
+bustedRetry.addEventListener('click', handleReset);
