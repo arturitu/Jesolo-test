@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 
 /**
- * Clean, simple matte pastel textures for the gameplay-focused Jesolo diorama:
- * - Continuous lush green park ground across the ENTIRE maquette (no isolated green blotches!)
- * - Crisp warm travertine paving strictly for the entrance plaza & walkways around the pavilion.
+ * Exact 1:1 procedural textures matched to the top-down orthographic plan (1796880911973.jpg)
+ * and isometric maquette (1796857632784.jpg) at 4x playable area (36 x 36 world units).
  */
 
 function makeCanvas(w, h) {
@@ -26,59 +25,80 @@ function toTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true } = {}) {
 }
 
 /**
- * Maps world (wx in [-13, 13], wz in [-9.5, 9.5]) to 1024x768 canvas coordinates.
+ * Maps world (wx in [-18, 18], wz in [-18, 18]) to 2048x2048 high-res plan canvas coordinates.
  */
-function worldToPx(wx, wz, w = 1024, h = 768) {
-  return [((wx + 13) / 26) * w, ((wz + 9.5) / 19) * h];
+function worldToPx(wx, wz, size = 2048) {
+  return [((wx + 18) / 36) * size, ((wz + 18) / 36) * size];
+}
+
+function fillRoundedRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+  ctx.fill();
 }
 
 export function createPlazaTexture() {
-  const w = 1024;
-  const h = 768;
-  const { canvas, ctx } = makeCanvas(w, h);
+  const size = 2048;
+  const { canvas, ctx } = makeCanvas(size, size);
 
-  // 1. Continuous clean pastel green grass carpeting the ENTIRE diorama (no blotches!)
-  ctx.fillStyle = '#84b85b';
-  ctx.fillRect(0, 0, w, h);
+  // 1. Clean light-gray matte architectural street base (#cccfd2)
+  ctx.fillStyle = '#cccfd2';
+  ctx.fillRect(0, 0, size, size);
 
-  // Subtle matte organic grass grain so it feels soft & toy-like
-  for (let i = 0; i < 3600; i++) {
+  // Subtle matte paper grain
+  for (let i = 0; i < 4000; i++) {
     const hx = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1);
     const hy = Math.abs((Math.sin(i * 19.191 + 1.7) * 23421.631) % 1);
     ctx.fillStyle =
-      i % 2 === 0 ? 'rgba(154, 198, 102, 0.22)' : 'rgba(92, 136, 56, 0.14)';
-    ctx.fillRect(hx * w, hy * h, 4, 4);
+      i % 2 === 0 ? 'rgba(255, 255, 255, 0.14)' : 'rgba(60, 64, 70, 0.06)';
+    ctx.fillRect(hx * size, hy * size, 4, 4);
   }
 
-  // 2. Clean warm travertine stone paving strictly around the pavilion & entrance promenade
-  const drawStoneRect = (x1, z1, x2, z2) => {
-    const [px0, py0] = worldToPx(x1, z1, w, h);
-    const [px1, py1] = worldToPx(x2, z2, w, h);
-    ctx.fillStyle = '#ece4d7';
-    ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
-
-    // Subtle stone border
-    ctx.strokeStyle = 'rgba(130, 118, 102, 0.22)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(px0, py0, px1 - px0, py1 - py0);
+  const rectWorld = (x1, z1, x2, z2, fill, radius = 0) => {
+    const [px0, py0] = worldToPx(x1, z1, size);
+    const [px1, py1] = worldToPx(x2, z2, size);
+    ctx.fillStyle = fill;
+    if (radius > 0) {
+      fillRoundedRect(ctx, px0, py0, px1 - px0, py1 - py0, radius);
+    } else {
+      ctx.fillRect(px0, py0, px1 - px0, py1 - py0);
+    }
   };
 
-  // Main paved forecourt directly in front of the pavilion & entrance ramp
-  drawStoneRect(-4.6, 2.2, 7.6, 7.2);
-  // Clean paved apron under the pavilion & right side hall
-  drawStoneRect(-4.6, -5.8, 7.6, 2.4);
+  // 2. Clean warm cream travertine sidewalks & central forecourt (exact match to 1796880911973.jpg!)
+  // West sidewalk curve + inner courtyard apron
+  rectWorld(-16.2, -14.2, 18.0, 15.6, '#e6ded2', 42);
+  // Re-cut subtle light-gray street margin on North & South & Far-West
+  rectWorld(-18.0, -16.0, 18.0, -13.6, '#cccfd2');
+  rectWorld(-18.0, 15.4, 18.0, 18.0, '#cccfd2');
+  rectWorld(-18.0, -18.0, -16.2, 18.0, '#cccfd2');
+  // Central South entrance forecourt (warm cream travertine)
+  rectWorld(-3.6, 8.2, 3.6, 15.8, '#efe7da');
+  // Subtle cream paving around Palazzo east/west walkways
+  rectWorld(-15.8, -5.0, -12.0, -1.0, '#efe7da');
+  rectWorld(7.0, -12.2, 11.8, -8.5, '#efe7da');
 
-  // 3. Soft contact ambient occlusion under the pavilion & left Ferris wheel
-  const drawSoftAO = (wx, wz, rw, rh, alpha = 0.16) => {
-    const [cx, cy] = worldToPx(wx, wz, w, h);
-    const rxPx = (rw / 26) * w;
-    const ryPx = (rh / 19) * h;
+  // 3. Soft contact ambient occlusion under Palazzo & Ferris Wheel
+  const drawSoftAO = (wx, wz, rw, rh, alpha = 0.18) => {
+    const [cx, cy] = worldToPx(wx, wz, size);
+    const rxPx = (rw / 36) * size;
+    const ryPx = (rh / 36) * size;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(1, ryPx / rxPx);
-    const grad = ctx.createRadialGradient(0, 0, rxPx * 0.35, 0, 0, rxPx);
-    grad.addColorStop(0, `rgba(46, 42, 36, ${alpha})`);
-    grad.addColorStop(1, 'rgba(46, 42, 36, 0)');
+    const grad = ctx.createRadialGradient(0, 0, rxPx * 0.4, 0, 0, rxPx);
+    grad.addColorStop(0, `rgba(42, 38, 34, ${alpha})`);
+    grad.addColorStop(1, 'rgba(42, 38, 34, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(0, 0, rxPx, 0, Math.PI * 2);
@@ -86,81 +106,35 @@ export function createPlazaTexture() {
     ctx.restore();
   };
 
-  drawSoftAO(0.6, -0.8, 7.8, 5.2, 0.16);
-  drawSoftAO(-8.1, -0.5, 2.4, 1.8, 0.18);
-
-  return toTexture(canvas);
-}
-
-export function createArenaFloorTexture() {
-  const size = 512;
-  const { canvas, ctx } = makeCanvas(size, size);
-
-  ctx.fillStyle = '#68717d';
-  ctx.fillRect(0, 0, size, size);
-
-  ctx.strokeStyle = 'rgba(244, 238, 227, 0.32)';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(38, 38, size - 76, size - 76);
-
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(size * 0.5, size * 0.5, 76, 0, Math.PI * 2);
-  ctx.stroke();
+  drawSoftAO(0, -1.5, 13.5, 12.0, 0.18);
+  drawSoftAO(-9.6, 12.2, 4.4, 2.2, 0.2);
 
   return toTexture(canvas);
 }
 
 /**
- * Clean concentric-square mosaic roof texture for the flat hall between the entrance and right hall
- * (matching markup_1000082451.jpg).
- */
-export function createConcentricSquareRoofTexture() {
-  const size = 512;
-  const { canvas, ctx } = makeCanvas(size, size);
-
-  ctx.fillStyle = '#ebe3d6';
-  ctx.fillRect(0, 0, size, size);
-
-  const rings = 6;
-  for (let i = 0; i < rings; i++) {
-    const pad = 42 + i * 32;
-    const w = size - pad * 2;
-    if (w <= 0) break;
-    ctx.strokeStyle = i % 2 === 0 ? '#7d838c' : '#a8aeb6';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(pad, pad, w, w);
-  }
-
-  return toTexture(canvas);
-}
-
-/**
- * Tactile sunlit terracotta architectural plaster with subtle panel seams, grain & soft base AO.
+ * Tactile sunlit terracotta plaster texture for Palazzo walls, towers & foyer.
  */
 export function createTerracottaPlasterTexture() {
   const size = 512;
   const { canvas, ctx } = makeCanvas(size, size);
 
-  // Subtle vertical warm-to-shaded plaster gradient
   const grad = ctx.createLinearGradient(0, 0, 0, size);
-  grad.addColorStop(0, '#e5aa8c');
-  grad.addColorStop(0.75, '#dc9d7e');
-  grad.addColorStop(1, '#c88668');
+  grad.addColorStop(0, '#e9b093');
+  grad.addColorStop(0.7, '#dfa082');
+  grad.addColorStop(1, '#ce8c6e');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Fine matte plaster grain
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < 2000; i++) {
     const hx = Math.abs((Math.sin(i * 91.7) * 43758.5453) % 1);
     const hy = Math.abs((Math.sin(i * 27.3 + 4.1) * 23421.631) % 1);
     ctx.fillStyle =
-      i % 2 === 0 ? 'rgba(255, 240, 226, 0.14)' : 'rgba(128, 72, 48, 0.1)';
+      i % 2 === 0 ? 'rgba(255, 242, 230, 0.12)' : 'rgba(128, 72, 48, 0.08)';
     ctx.fillRect(hx * size, hy * size, 3, 3);
   }
 
-  // Clean subtle architectural panel joints
-  ctx.strokeStyle = 'rgba(130, 78, 56, 0.18)';
+  ctx.strokeStyle = 'rgba(130, 78, 56, 0.16)';
   ctx.lineWidth = 2;
   for (let x = 0; x <= size; x += 128) {
     ctx.beginPath();
@@ -179,35 +153,21 @@ export function createTerracottaPlasterTexture() {
 }
 
 /**
- * Warm travertine stone texture with clean subtle paving courses for ramps & landings.
+ * Smooth ribbed barrel-vault texture (warm cream or cool architectural gray).
  */
-export function createTravertineRampTexture() {
+export function createVaultTexture(baseHex = '#efe6d8', seamAlpha = 0.16) {
   const size = 256;
   const { canvas, ctx } = makeCanvas(size, size);
 
-  ctx.fillStyle = '#ede5d8';
+  ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle stone block tonal variation
-  const rows = 8;
-  const cols = 4;
-  const rw = size / cols;
-  const rh = size / rows;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const h = Math.sin(r * 45.1 + c * 91.3) * 43758.5453;
-      const n = (h - Math.floor(h)) * 2 - 1;
-      ctx.fillStyle = `rgb(${(237 + n * 5) | 0}, ${(229 + n * 5) | 0}, ${(216 + n * 5) | 0})`;
-      ctx.fillRect(c * rw + 1, r * rh + 1, rw - 2, rh - 2);
-    }
-  }
-
-  ctx.strokeStyle = 'rgba(145, 132, 114, 0.24)';
-  ctx.lineWidth = 1.5;
-  for (let r = 0; r <= rows; r++) {
+  ctx.strokeStyle = `rgba(60, 56, 52, ${seamAlpha})`;
+  ctx.lineWidth = 2;
+  for (let y = 0; y <= size; y += 32) {
     ctx.beginPath();
-    ctx.moveTo(0, r * rh);
-    ctx.lineTo(size, r * rh);
+    ctx.moveTo(0, y);
+    ctx.lineTo(size, y);
     ctx.stroke();
   }
 
@@ -215,56 +175,46 @@ export function createTravertineRampTexture() {
 }
 
 /**
- * Clean architectural matte slate roof texture with subtle membrane seams.
+ * Signature concentric terracotta-on-cream square mosaic for the front-right terrace
+ * (exact match to 1796880911973.jpg!).
  */
-export function createSlateRoofTexture() {
-  const size = 256;
+export function createConcentricSquareRoofTexture() {
+  const size = 512;
   const { canvas, ctx } = makeCanvas(size, size);
 
-  ctx.fillStyle = '#68717d';
+  ctx.fillStyle = '#e7dfd3';
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 1200; i++) {
-    const hx = Math.abs((Math.sin(i * 63.1) * 43758.5453) % 1);
-    const hy = Math.abs((Math.sin(i * 17.9 + 2.3) * 23421.631) % 1);
-    ctx.fillStyle =
-      i % 2 === 0 ? 'rgba(255, 255, 255, 0.05)' : 'rgba(24, 30, 38, 0.08)';
-    ctx.fillRect(hx * size, hy * size, 3, 3);
+  const rings = 5;
+  for (let i = 0; i < rings; i++) {
+    const pad = 74 + i * 36;
+    const w = size - pad * 2;
+    if (w <= 0) break;
+    ctx.strokeStyle = i % 2 === 0 ? '#c67e60' : '#d6997e';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(pad, pad, w, w);
   }
 
-  ctx.strokeStyle = 'rgba(42, 48, 58, 0.22)';
-  ctx.lineWidth = 2;
-  for (let x = 0; x <= size; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, size);
-    ctx.stroke();
-  }
-
-  return toTexture(canvas, { repeatX: 2, repeatY: 2 });
+  return toTexture(canvas);
 }
 
 /**
- * Warm architectural limestone texture for the wide stepped stadium stands.
+ * Soft matte sage-green grass texture for all lawn zones.
  */
-export function createStandsTexture() {
+export function createGrassTexture() {
   const size = 256;
   const { canvas, ctx } = makeCanvas(size, size);
 
-  const grad = ctx.createLinearGradient(0, 0, 0, size);
-  grad.addColorStop(0, '#f4ede2');
-  grad.addColorStop(1, '#e4d9c9');
-  ctx.fillStyle = grad;
+  ctx.fillStyle = '#8bb862';
   ctx.fillRect(0, 0, size, size);
 
-  ctx.strokeStyle = 'rgba(148, 134, 116, 0.22)';
-  ctx.lineWidth = 2;
-  for (let x = 0; x <= size; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, size);
-    ctx.stroke();
+  for (let i = 0; i < 1600; i++) {
+    const hx = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1);
+    const hy = Math.abs((Math.sin(i * 19.191 + 1.7) * 23421.631) % 1);
+    ctx.fillStyle =
+      i % 2 === 0 ? 'rgba(164, 206, 114, 0.22)' : 'rgba(92, 134, 58, 0.14)';
+    ctx.fillRect(hx * size, hy * size, 3, 3);
   }
 
-  return toTexture(canvas, { repeatX: 2, repeatY: 1 });
+  return toTexture(canvas, { repeatX: 4, repeatY: 4 });
 }

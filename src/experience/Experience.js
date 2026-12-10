@@ -4,19 +4,19 @@ import { JesoloDiorama } from './JesoloDiorama.js';
 import { KaratekaCrowd, getSurfaceNormal } from './KaratekaCrowd.js';
 import { Atmosphere } from './Atmosphere.js';
 
-// Clean front-right 3/4 view showcasing the ramp, front hall, 3-sided central square, right hall & left Wheel
-const FIXED_VIEW_DIR = new THREE.Vector3(0.38, 0.44, 0.81).normalize();
-const BASE_TARGET = new THREE.Vector3(0.2, 1.0, 0.35);
-const INTRO_TARGET = new THREE.Vector3(0.0, 0.38, 5.6);
+// Clean front-right 3/4 view showcasing the full 36x36 architectural maquette
+const FIXED_VIEW_DIR = new THREE.Vector3(0.38, 0.48, 0.79).normalize();
+const BASE_TARGET = new THREE.Vector3(0.0, 1.4, -0.5);
+const INTRO_TARGET = new THREE.Vector3(0.0, 0.38, 14.3);
 
 // Ground-plane pan basis aligned with screen left/right & up/down
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const CAM_RIGHT = new THREE.Vector3().crossVectors(WORLD_UP, FIXED_VIEW_DIR).normalize();
 const CAM_FORWARD = new THREE.Vector3(-FIXED_VIEW_DIR.x, 0, -FIXED_VIEW_DIR.z).normalize();
 
-// Full pan limits for the 26x19 pastel diorama
-const PAN_BOUNDS = { minX: -9.5, maxX: 10.5, minZ: -5.5, maxZ: 7.5 };
-const GRAB_MACRO_ZOOM = 16.5;
+// Full pan limits for the 36x36 architectural maquette
+const PAN_BOUNDS = { minX: -16.5, maxX: 16.5, minZ: -15.5, maxZ: 15.5 };
+const GRAB_MACRO_ZOOM = 18.0;
 
 export class Experience {
   constructor(canvas, callbacks = {}) {
@@ -30,7 +30,7 @@ export class Experience {
       25,
       window.innerWidth / window.innerHeight,
       0.2,
-      200,
+      260,
     );
 
     this.renderer = new THREE.WebGLRenderer({
@@ -56,7 +56,7 @@ export class Experience {
     this.diorama = new JesoloDiorama();
     this.scene.add(this.diorama.group);
 
-    this.crowd = new KaratekaCrowd(100, this.diorama.wheel, {
+    this.crowd = new KaratekaCrowd(140, this.diorama.wheel, {
       onConvert: (x, y, z, isAo) => {
         this.diorama.spawnConfetti(x, y, z, isAo, 12);
       },
@@ -68,8 +68,8 @@ export class Experience {
         this.introZoomOutTimer = 0;
         this.diorama.setMagnetIndicator(false);
         const isPortrait = this.camera.aspect < 1;
-        this.panTarget.set(0, 0.75, 3.15);
-        this.zoomTarget = isPortrait ? 31.0 : 25.0;
+        this.panTarget.set(4.0, 0.85, 12.2);
+        this.zoomTarget = isPortrait ? 44.0 : 35.0;
         this.preGrabZoom = this.zoomTarget;
       },
       onVictoryTada: (isBlue, isEncore) => {
@@ -171,7 +171,7 @@ export class Experience {
       this.groundPlane,
       this.hitPoint,
     );
-    if (planeHit && Math.abs(planeHit.x) <= 13.0 && Math.abs(planeHit.z) <= 9.5) {
+    if (planeHit && Math.abs(planeHit.x) <= 18.5 && Math.abs(planeHit.z) <= 18.5) {
       return planeHit;
     }
     return null;
@@ -227,7 +227,7 @@ export class Experience {
 
     const isPortrait = this.camera.aspect < 1;
     this.panTarget.copy(BASE_TARGET);
-    this.zoomTarget = isPortrait ? 43.0 : 35.5;
+    this.zoomTarget = isPortrait ? 68.0 : 56.0;
     this.followZoom = isPortrait ? 23.5 : 19.0;
     this.preGrabZoom = this.followZoom;
     this.introZoomOutTimer = 1.35;
@@ -454,15 +454,15 @@ export class Experience {
   updateCameraForViewport(applyImmediately = false) {
     const isPortrait = this.camera.aspect < 1;
     this.minZoom = 7.2;
-    this.maxZoom = isPortrait ? 64 : 54;
-    this.followZoom = isPortrait ? 24.0 : 19.5;
+    this.maxZoom = isPortrait ? 96 : 82;
+    this.followZoom = isPortrait ? 25.0 : 20.5;
 
     if (applyImmediately) {
       if (this.crowd.mode === 'INTRO_PICK') {
         this.zoomTarget = isPortrait ? 10.2 : 7.8;
         this.panTarget.copy(INTRO_TARGET);
       } else {
-        this.zoomTarget = isPortrait ? 43.0 : 35.5;
+        this.zoomTarget = isPortrait ? 68.0 : 56.0;
         this.panTarget.copy(BASE_TARGET);
       }
       this.zoomCurrent = this.zoomTarget;
